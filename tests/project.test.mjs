@@ -28,5 +28,5 @@ test('Directory junctions or symlinks are rejected before traversing game conten
 test('Probe APIs are declared in the pinned official libctru source (not a compile test)',()=>{
  const files=['gfx.h','console.h','os.h','gspgpu.h','services/apt.h','services/hid.h','services/irrst.h','allocator/linear.h'];
  const api=files.map(f=>{const p=path.join('source/libctru/libctru/include/3ds',f);return fs.existsSync(p)?fs.readFileSync(p,'utf8'):'';}).join('\n');
- for(const name of ['APT_CheckNew3DS','osSetSpeedupEnable','osGetMemRegionSize','osGetMemRegionFree','linearSpaceFree','HIDUSER_EnableGyroscope','HIDUSER_GetGyroscopeRawToDpsCoefficient','HIDUSER_DisableGyroscope','hidGyroRead','hidCstickRead','gfxInitDefault','gfxSet3D','consoleInit','gfxExit'])assert.ok(new RegExp('\\b'+name+'\\b').test(api),name);
+ for(const name of ['APT_CheckNew3DS','osSetSpeedupEnable','osGetMemRegionSize','osGetMemRegionFree','linearSpaceFree','HIDUSER_EnableGyroscope','HIDUSER_GetGyroscopeRawToDpsCoefficient','HIDUSER_DisableGyroscope','hidGyroRead','hidTouchRead','hidCstickRead','gfxInitDefault','gfxSet3D','consoleInit','gfxExit'])assert.ok(new RegExp('\\b'+name+'\\b').test(api),name);
 });
