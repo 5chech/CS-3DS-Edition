@@ -16,7 +16,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0009');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0010');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -181,6 +181,14 @@ edit(localize, `memcpy( autf16, pFileBuf + 2, unicodeLength - 1 );
 		Q_UTF16ToUTF8( autf16, afile, ansiLength, STRINGCONVERT_ASSERT_REPLACE );`,
     'afile[0] = 0;\n\t\tQ_UTF16ToUTF8( autf16, afile, ansiLength, STRINGCONVERT_ASSERT_REPLACE );\n\t\tEngFuncs::COM_FreeFile( pFileBuf );');
 edit(localize, 'delete[] afile;\n\t\tdelete[] autf16;\n\n\t\tEngFuncs::COM_FreeFile( pFileBuf );', 'free( afile );');
+
+const tgaSource = 'Xash3DS/engine/common/imagelib/img_tga.c';
+edit(tgaSource, '#include "imagelib.h"', '#include "imagelib.h"\n#include "platform/ctr/cz_memory_diag.h"\n#include "platform/ctr/cz3ds_diag.h"');
+edit(tgaSource, 'targa_rgba = image.rgba = Mem_Alloc( host.imagepool, image.size );',
+    `static unsigned tgaReports;
+	if( tgaReports++ < 12 )
+		CZDiag_Log( "phase=tga_decode name=%.96s width=%d height=%d bytes=%lu", name, columns, rows, (unsigned long)image.size );
+	targa_rgba = image.rgba = CZMem_AllocIndexed( host.imagepool, image.size, __FILE__, __LINE__ );`);
 
 const zoneSource = 'Xash3DS/engine/common/zone.c';
 const imageSource = 'Xash3DS/engine/common/imagelib/img_utils.c';

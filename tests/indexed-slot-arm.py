@@ -116,6 +116,25 @@ assert nested > linear+1048704 and cpu.mem_read(first, len(saved)) == saved
 release(nested)
 release(first)
 assert convert("v_knife.mdl", (512,512)) == first
+# Decode a 256 KiB RGBA image while the indexed result still owns the slot.
+# Distinct source rows exercise TGA orientation as well as channel conversion.
+def decode_tga():
+    width = height = 256
+    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 24, 0)
+    rows = [bytes((13, 29, row)) * width for row in range(height)]
+    source = header + b"".join(rows)
+    cpu.mem_write(pixels, source)
+    assert call("Image_LoadTGA", base, pixels, len(source)) == 1
+    result = get(pixels_field)
+    expected = b"".join(bytes((row, 29, 13, 255)) * width for row in reversed(range(height)))
+    assert bytes(cpu.mem_read(result, len(expected))) == expected
+    return result
+
+nested_tga = decode_tga()
+assert nested_tga != first
+release(nested_tga)
+release(first)
+assert decode_tga() == first
 large = call("CZMem_AllocIndexed", pool, 1048577, base, 1)
 assert large > linear+1048704
 release(large)
