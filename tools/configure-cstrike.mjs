@@ -15,8 +15,8 @@ edit('regamelite/dlls/client.cpp','baseline->mins = player_mins;','baseline->min
 edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->maxs = Vector(player_maxs);');
 console.log('Configured reviewed CS ABI corrections');
 
-edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0011');
+edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0012');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -326,3 +326,44 @@ edit(modelSource, 'model_t *Mod_FindName( const char *filename, qboolean create 
 model_t *Mod_FindName( const char *filename, qboolean create )`);
 edit(modelSource, '// search the currently loaded models',
     'filename = CZCS_SharedPlayerModel( name );\n\tif( filename != name ) Q_strncpy( name, filename, sizeof( name ));\n\n\t// search the currently loaded models');
+
+
+edit('csclient/cl_dll/hud/hud.cpp', '( currentScale == invalidScale &&', '( false && currentScale == invalidScale &&');
+edit('csclient/cl_dll/hud/status_icons.cpp', 'int y = ScreenHeight / 2;', 'int y = 170;');
+edit('csclient/cl_dll/hud/status_icons.cpp', 'y -= ( m_IconList[i].rc.bottom - m_IconList[i].rc.top ) + 5;', '// Icons advance downward beneath the radar.');
+edit('csclient/cl_dll/hud/status_icons.cpp', 'SPR_DrawAdditive( 0, x, y, &m_IconList[i].rc );', 'SPR_DrawAdditive( 0, x, y, &m_IconList[i].rc );\n\t\t\ty += ( m_IconList[i].rc.bottom - m_IconList[i].rc.top ) + 5;');
+edit('csclient/cl_dll/hud/timer.cpp','int x = ScreenWidth/2;','int x = ScreenWidth - 150;');
+edit('csclient/cl_dll/hud/timer.cpp','int y = ScreenHeight - 1.5 * gHUD.m_iFontHeight ;','int y = 35;');
+
+const radar = 'csclient/cl_dll/hud/radar.cpp';
+edit(radar, '#include "triangleapi.h"', `#include "triangleapi.h"
+static int CZRadarSize( int value ) { return value * 7 / 6; }
+static void CZRadarFill( int x, int y, int w, int h, int r, int g, int b, int a )
+{
+	gEngfuncs.pfnFillRGBA( CZRadarSize(x), CZRadarSize(y), CZRadarSize(w), CZRadarSize(h), r, g, b, a );
+}
+#undef FillRGBA
+#define FillRGBA CZRadarFill`);
+edit(radar, 'SPR_DrawHoles(0, 0, 0, &m_hRadarOpaque.rect);',
+ 'gEngfuncs.pfnSPR_DrawGeneric(0, 0, 0, NULL, 770, 771, CZRadarSize(m_hRadarOpaque.rect.right - m_hRadarOpaque.rect.left), CZRadarSize(m_hRadarOpaque.rect.bottom - m_hRadarOpaque.rect.top));');
+edit(radar, 'SPR_DrawAdditive( 0, 0, 0, &m_hRadarOpaque.rect );',
+ 'gEngfuncs.pfnSPR_DrawGeneric(0, 0, 0, NULL, 1, 1, CZRadarSize(m_hRadarOpaque.rect.right - m_hRadarOpaque.rect.left), CZRadarSize(m_hRadarOpaque.rect.bottom - m_hRadarOpaque.rect.top));');
+for (const expression of ['(iMaxRadius + x - size * 2)', '(iMaxRadius + y - size * 2)', '(iMaxRadius + x + size * 2)', '(iMaxRadius + y + size * 2)'])
+ edit(radar, expression + ' * gHUD.m_flScale', expression + ' * (7.0f / 6.0f) * gHUD.m_flScale');
+
+const mainMenu = 'Xash3DS/mainui_3ds/menus/Main.cpp';
+edit(mainMenu, 'newGame.onReleased = UI_NewGame_Menu;', 'newGame.onReleased = UI_CreateGame_Menu;');
+
+edit(mainMenu,'\n\tdialog.Link( this );','\n\tnewGame.SetGrayed( false );\n\thazardCourse.SetGrayed( true );\n\tsaveRestore.SetGrayed( true );\n\tpreviews.SetGrayed( true );\n\tcustomGame.SetGrayed( true );\n\tdialog.Link( this );');
+const multi = 'Xash3DS/mainui_3ds/menus/Multiplayer.cpp';
+edit(multi, 'UI_InternetGames_Menu, QMF_NOTIFY', 'UI_InternetGames_Menu, QMF_GRAYED | QMF_NOTIFY');
+edit(multi, 'UI_LanGame_Menu, QMF_NOTIFY', 'UI_CreateGame_Menu, QMF_NOTIFY');
+const create = 'Xash3DS/mainui_3ds/menus/CreateGame.cpp';
+edit(create, 'nat.bChecked = true;', 'nat.bChecked = false;\n\tnat.SetGrayed(true);\n\tdedicatedServer.SetGrayed(true);\n\thltv.SetGrayed(true);');
+edit(create, 'int idx = EngFuncs::RandomLong( 1, menu->mapsListModel.GetRows() );', 'int idx = EngFuncs::RandomLong( 1, menu->mapsListModel.GetRows() - 1 );');
+
+edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','maxClients.LinkCvar( "maxplayers" );','maxClients.LinkCvar( "maxplayers" );\n\tmaxClients.SetGrayed(true);');
+edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','menu->maxClients.WriteCvar();','menu->maxClients.WriteCvar();\n\tEngFuncs::CvarSetValue("maxplayers", 2);\n\tEngFuncs::CvarSetValue("coop", 0);\n\tEngFuncs::CvarSetValue("sv_lan", 1);');
+edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','atoi( menu->maxClients.GetBuffer() ), cmd2','2, cmd2');
+
+edit(multi, 'L( "LAN game" ), L( "Set up the game on the local area network" ), PC_LAN_GAME, UI_CreateGame_Menu', 'L( "GameUI_GameMenu_CreateServer" ), L( "Choose an offline map" ), PC_CREATE_GAME, UI_CreateGame_Menu');
