@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {collectAssets,writePak,verifyPak} from './game-data-pak.mjs';
+const project=process.cwd(),root=path.resolve(process.argv[2]??'');
+if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(root,'cstrike-preparation.json')))throw Error('Prepared CS candidate required');
+function check(script,args){const r=spawnSync(process.execPath,[script,root,...args],{encoding:'utf8',maxBuffer:4*1024*1024});if(r.error||r.status)throw Error(r.error?.message||r.stderr||r.stdout);console.log(r.stdout.trim());}
+check('tools/check-cstrike-abi.mjs',[]);check('tools/publish-baseline.mjs',['--audit-only']);
+const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+if(!read('Xash3DS/engine/common/launcher.c').includes('"-game","cstrike"')||!read('Xash3DS/engine/platform/ctr/cz_build_id.h').includes('cs-0001'))throw Error('CS startup/build identity not configured');
+if(process.argv.includes('--audit-only'))process.exit(0);
+const stamp=new Date().toISOString().replaceAll(/[:.]/g,'-'),staging=path.join(root,'cs-delivery-'+stamp);
+const data=path.join(staging,'game-data/3ds/cz3ds/runtime/cstrike'),app=path.join(staging,'sd-card/3ds/cz3ds');fs.mkdirSync(data,{recursive:true});fs.mkdirSync(app,{recursive:true});
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const binary=fs.readFileSync(path.join(root,'Xash3DS/cz3ds.3dsx'));
+if(binary.toString('ascii',0,4)!=='3DSX')throw Error('Invalid executable');fs.writeFileSync(path.join(app,'cz3ds.3dsx'),binary,{flag:'wx'});
+const files=writePak(collectAssets(path.resolve('Half-Life/cstrike')),path.join(data,'pak0.pak'));
+const entries=verifyPak(path.join(data,'pak0.pak'));
+for(const name of ['maps/de_dust2.bsp','models/v_knife.mdl','models/player/urban/urban.mdl','delta.lst'])if(!entries.some(e=>e.name.toLowerCase()===name))throw Error('Required CS asset missing: '+name);
+const loose=[];for(const f of fs.readdirSync('Half-Life/cstrike'))if(/\.wad$/i.test(f)){fs.copyFileSync(path.join('Half-Life/cstrike',f),path.join(data,f));loose.push({name:f,sha256:hash(fs.readFileSync(path.join(data,f)))});}
+fs.copyFileSync('Half-Life/cstrike/liblist.gam',path.join(data,'liblist.gam'));
+for(const f of ['cz3ds.cfg','valve.rc'])fs.copyFileSync(path.join('native/cstrike',f),path.join(data,f));
+const configFiles=['tools/prepare-cstrike.mjs','tools/configure-cstrike.mjs','tools/build-cstrike.ps1','tools/namespace-cstrike.mjs','tools/check-cstrike-abi.mjs','tools/publish-cstrike.mjs',...fs.readdirSync('native/cstrike').map(f=>'native/cstrike/'+f)];
+const compiler=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-gcc.exe',['--version'],{encoding:'utf8'});
+const packages=spawnSync('C:/devkitPro/msys2/usr/bin/pacman.exe',['-Q'],{encoding:'utf8',env:{...process.env,PATH:'C:/devkitPro/msys2/usr/bin;'+process.env.PATH}});
+if(compiler.status||packages.status)throw Error('Toolchain metadata unavailable');
+const manifest={schema:1,kind:'experimental Counter-Strike map test; no bots enabled',buildId:'cs-0001',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cz3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,requiresExistingValveData:true,gameDataMiB:(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>sum+fs.statSync(path.join(data,f.name)).size,0))/1048576};
+fs.writeFileSync(path.join(staging,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+fs.writeFileSync(path.join(staging,'game-data-manifest.json'),JSON.stringify({files,looseWads:loose},null,2)+'\n');
+fs.copyFileSync('docs/CSTRIKE_TEST.md',path.join(staging,'TESTING.md'));
+for(const [label,folder]of [['engine','Xash3DS'],['client','csclient'],['server','regamelite']])for(const f of fs.readdirSync(path.join(root,folder)))if(/^(COPYING|LICENSE)(\.|$)/i.test(f)&&fs.statSync(path.join(root,folder,f)).isFile())fs.copyFileSync(path.join(root,folder,f),path.join(staging,label+'-'+f));
+fs.writeFileSync(path.join(staging,'SOURCE.txt'),'Local experimental test only. Corresponding pinned source: upstreams.json and source/. Build transformations: tools/prepare-cstrike.mjs, tools/configure-cstrike.mjs and native/cstrike/. Full prepared sources/debug ELF/map/logs: '+manifest.debugDirectory+'\nBuild command: tools/build-cstrike.ps1\nPer-file upstream notices remain in the source snapshots. Do not redistribute private game-data.\n');
+if(hash(fs.readFileSync(path.join(app,'cz3ds.3dsx')))!==manifest.outputSha256)throw Error('Staged executable differs');
+const destination=path.join(project,'dist','cstrike-'+stamp);
+if(!destination.startsWith(path.join(project,'dist')+path.sep)||!staging.startsWith(path.join(project,'build')+path.sep))throw Error('Delivery move outside project roots');
+fs.renameSync(staging,destination);console.log('Published CS candidate: '+destination);console.log('Data addition: '+manifest.gameDataMiB.toFixed(1)+' MiB. Executable SHA256 '+manifest.outputSha256);

@@ -3,6 +3,7 @@ import {parseNm,findCollisions} from './audit-symbols.mjs';
 import {collectAssets,writePak,verifyPak} from './game-data-pak.mjs';
 const project=process.cwd(),root=path.resolve(process.argv[2]??'');
 if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(root,'preparation.json')))throw new Error('Pass a prepared build under build/');
+if(fs.existsSync(path.join(root,'cstrike-preparation.json'))&&!process.argv.includes('--audit-only'))throw Error('CS candidate requires separate reviewed game data and publication tooling');
 const exe=path.join(root,'Xash3DS/cz3ds.3dsx'),elf=path.join(root,'Xash3DS/cz3ds.elf');
 const prefix='C:/devkitPro/devkitARM/bin/arm-none-eabi-';
 const hash=b=>createHash('sha256').update(b).digest('hex');

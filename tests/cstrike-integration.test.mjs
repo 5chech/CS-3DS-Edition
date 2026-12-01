@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+const run=(script,args=[])=>spawnSync(process.execPath,[script,...args],{encoding:'utf8',maxBuffer:4*1024*1024});
+test('CS preparation is repeatable; ARM layout gate rejects an undersized player-info buffer',()=>{
+ const prepared=run('tools/prepare-cstrike.mjs');assert.equal(prepared.status,0,prepared.stderr);
+ const root=path.resolve(prepared.stdout.trim().split(/\r?\n/).at(-1));
+ const allowed=path.resolve('build')+path.sep;
+ assert.ok(root.startsWith(allowed));
+ try {
+  const files=['csclient/engine/cdll_int.h','csclient/common/entity_state.h','csclient/cl_dll/cs_wpn/cs_weapons.cpp','regamelite/engine/eiface.h','regamelite/dlls/client.cpp','Xash3DS/engine/common/launcher.c'];
+  const hashes=()=>files.map(f=>createHash('sha256').update(fs.readFileSync(path.join(root,f))).digest('hex'));
+  const before=hashes(),again=run('tools/configure-cstrike.mjs',[root]);assert.equal(again.status,0,again.stderr);assert.deepEqual(hashes(),before);
+  const good=run('tools/check-cstrike-abi.mjs',[root]);assert.equal(good.status,0,good.stderr);
+  const header=path.join(root,'csclient/engine/cdll_int.h');const source=fs.readFileSync(header,'utf8');assert.ok(source.includes('uint64_t m_nSteamID;'));fs.writeFileSync(header,source.replace('uint64_t m_nSteamID;',''));
+  const bad=run('tools/check-cstrike-abi.mjs',[root]);assert.equal(bad.status,2,bad.stderr);assert.match(bad.stdout,/sizeof.hud_player_info_t/);
+ }finally {
+  if(root.startsWith(allowed)&&fs.existsSync(path.join(root,'cstrike-preparation.json')))fs.rmSync(root,{recursive:true,force:true});
+ }
+});
