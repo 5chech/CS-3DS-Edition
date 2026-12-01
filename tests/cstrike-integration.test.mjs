@@ -11,7 +11,7 @@ test('CS preparation is repeatable; ARM layout gate rejects an undersized player
  const allowed=path.resolve('build')+path.sep;
  assert.ok(root.startsWith(allowed));
  try {
-  const files=['csclient/engine/cdll_int.h','csclient/common/entity_state.h','csclient/cl_dll/cs_wpn/cs_weapons.cpp','regamelite/engine/eiface.h','regamelite/dlls/client.cpp','Xash3DS/engine/common/launcher.c','Xash3DS/engine/common/zone.c','Xash3DS/engine/client/gl_studio.c','Xash3DS/engine/platform/ctr/cz_memory_diag.c','picaGL/source/texture.c','Xash3DS/engine/common/host.c'];
+  const files=['csclient/engine/cdll_int.h','csclient/common/entity_state.h','csclient/cl_dll/cs_wpn/cs_weapons.cpp','regamelite/engine/eiface.h','regamelite/dlls/client.cpp','Xash3DS/engine/common/launcher.c','Xash3DS/engine/common/zone.c','Xash3DS/engine/client/gl_studio.c','Xash3DS/engine/platform/ctr/cz_memory_diag.c','Xash3DS/engine/client/client.h','Xash3DS/engine/client/cl_game.c','picaGL/source/texture.c','Xash3DS/engine/common/host.c'];
   const hashes=()=>files.map(f=>createHash('sha256').update(fs.readFileSync(path.join(root,f))).digest('hex'));
   const before=hashes(),again=run('tools/configure-cstrike.mjs',[root]);assert.equal(again.status,0,again.stderr);assert.deepEqual(hashes(),before);
   const good=run('tools/check-cstrike-abi.mjs',[root]);assert.equal(good.status,0,good.stderr);

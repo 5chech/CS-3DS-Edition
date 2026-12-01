@@ -16,7 +16,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0002');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0003');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -73,3 +73,41 @@ if(!t.includes('CZMem_GpuFailure')) {
 }
 
 edit('Xash3DS/engine/common/host.c','24 * 1024 * 1024; // use SDK automatic heap split on New 3DS','24 * 1024 * 1024; // CS-only memory experiment: reclaim 8 MiB for normal heap');
+
+// The local server advertises GI->max_edicts. Reserve its client array before
+// map precaching fragments the ordinary heap. The engine still owns the pool.
+const game = 'Xash3DS/engine/client/cl_game.c';
+edit('Xash3DS/engine/client/client.h', '\tcl_entity_t          *entities;', [
+    '\tcl_entity_t          *entityReserve;             // owned by clgame.mempool across maps',
+    '\tint                  entityReserveCount;',
+    '\tcl_entity_t          *entities;'
+].join('\n'));
+edit(game, '#include "client.h"', '#include "client.h"\n#include "platform/ctr/cz3ds_diag.h"');
+edit(game, 'clgame.maxRemapInfos = 0; // will be alloc on first call CL_InitEdicts();', `clgame.entityReserveCount = GI->max_edicts;
+\tclgame.entityReserve = Mem_Alloc( clgame.mempool, sizeof( cl_entity_t ) * clgame.entityReserveCount );
+\tCZDiag_Log( "phase=client_entities_reserved count=%d bytes=%lu", clgame.entityReserveCount,
+\t\t(unsigned long)( sizeof( cl_entity_t ) * clgame.entityReserveCount ) );
+
+\tclgame.maxRemapInfos = 0; // will be alloc on first call CL_InitEdicts();`);
+edit(game, '\tclgame.entities = Mem_Alloc( clgame.mempool, sizeof( cl_entity_t ) * clgame.maxEntities );', `\tsize_t entityBytes = sizeof( cl_entity_t ) * clgame.maxEntities;
+\tif( clgame.entityReserve && clgame.maxEntities <= clgame.entityReserveCount )
+\t{
+\t\tclgame.entities = clgame.entityReserve;
+\t\tQ_memset( clgame.entities, 0, entityBytes );
+\t}
+\telse
+\t{
+\t\t// A server or demo can advertise a larger array than the local game.
+\t\tZ_Free( clgame.entityReserve );
+\t\tclgame.entityReserve = NULL;
+\t\tclgame.entityReserveCount = 0;
+\t\tclgame.entities = Mem_Alloc( clgame.mempool, entityBytes );
+\t}`);
+edit(game, '\tZ_Free( clgame.entities );', '\tif( clgame.entities != clgame.entityReserve )\n\t\tZ_Free( clgame.entities );');
+edit(game, '\n}\n\nvoid CL_FreeEdicts( void )', `
+\tif( clgame.maxEntities > 2 )
+\t\tCZDiag_Log( "phase=client_entities_ready count=%d reserved=%d", clgame.maxEntities,
+\t\t\tclgame.entities == clgame.entityReserve );
+}
+
+void CL_FreeEdicts( void )`);
