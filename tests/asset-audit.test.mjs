@@ -26,4 +26,3 @@ test('Audit reads game files without changing bytes or mtimes; output never insi
     const out=path.join(tmp,'out.json');const ok=spawnSync(process.execPath,['tools/asset-audit.mjs',game,out],{encoding:'utf8'});assert.equal(ok.status,0,ok.stderr);assert.equal(JSON.parse(fs.readFileSync(out,'utf8')).fileCount,2);const repeat=spawnSync(process.execPath,['tools/asset-audit.mjs',game,out],{encoding:'utf8'});assert.equal(repeat.status,1);assert.match(repeat.stderr,/exists/);
   } finally {fs.rmSync(tmp,{recursive:true,force:true});}
 });
-
