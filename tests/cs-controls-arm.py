@@ -75,7 +75,7 @@ call("Key_Init")
 for key,command in [(223,"map c1a0"),(224,"map t0a0"),(225,"toggleconsole"),(226,"quit")]:
     call("Key_SetBinding",key,text(command))
 call("CZCS_ApplyDefaults")
-expected=["jointeam 2; joinclass 1","jointeam 1; joinclass 1","buy","quit"]
+expected=["jointeam 2","jointeam 1","buy","quit"]
 for key,command in zip(range(223,227),expected):
     assert string(call("Key_GetBinding",key))==command
 # The compiled function must derive bindings from the same native preset file.
@@ -103,5 +103,5 @@ for key in range(223,227):
     call("Key_Event",key,1)
     call("Key_Event",key,0)
     call("Cbuf_Execute")
-assert commands==[["jointeam","2"],["joinclass","1"],["jointeam","1"],["joinclass","1"],["buy"],["quit"]],commands
+assert commands==[["jointeam","2"],["jointeam","1"],["buy"],["quit"]],commands
 print("PASS: inherited Half-Life keys replaced; real parser and key events deliver CT/T join, buy and quit")

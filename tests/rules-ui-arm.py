@@ -1,0 +1,167 @@
+"""Check linked game-rules selection and bottom-screen UI behavior."""
+import re
+import struct
+import subprocess
+import sys
+from pathlib import Path
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from unicorn.arm_const import *
+elf=Path(sys.argv[1])/"Xash3DS/cz3ds.elf"
+prefix="C:/devkitPro/devkitARM/bin/arm-none-eabi-"
+symbols={}
+for row in subprocess.check_output([prefix+"nm.exe","-n",elf],text=True).splitlines():
+    f=row.split()
+    if len(f)==3:symbols[f[2]]=int(f[0],16)
+cpu=Uc(UC_ARCH_ARM,UC_MODE_ARM)
+cpu.reg_write(UC_ARM_REG_C1_C0_2,0xf00000)
+cpu.reg_write(UC_ARM_REG_FPEXC,0x40000000)
+b=elf.read_bytes()
+ph=struct.unpack_from("<I",b,28)[0]
+step,count=struct.unpack_from("<HH",b,42)
+for i in range(count):
+    kind,off,addr,_,size,memsize,_,_=struct.unpack_from("<8I",b,ph+i*step)
+    if kind==1:
+        cpu.mem_map(addr,(memsize+4095)&~4095)
+        cpu.mem_write(addr,b[off:off+size])
+base=0x4000000
+cpu.mem_map(base,0x1000000)
+stack,end,client_stub,quit_stub=base+0xff0000,base+0xfff000,base+0xffe000,base+0xffe004
+next_addr=base+4096
+regs=[UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3]
+def r(n):return cpu.reg_read(regs[n])
+def get(addr):return int.from_bytes(cpu.mem_read(addr,4),"little")
+def put(addr,v):cpu.mem_write(addr,struct.pack("<I",v))
+def string(addr):
+    out=bytearray()
+    while cpu.mem_read(addr+len(out),1)!=b"\0":
+        out.extend(cpu.mem_read(addr+len(out),1))
+    return out.decode()
+def alloc(size):
+    global next_addr
+    result=next_addr
+    next_addr+=(size+31)&~15
+    assert next_addr<stack
+    return result
+def text(s):
+    a=alloc(len(s)+1)
+    cpu.mem_write(a,s.encode()+b"\0")
+    return a
+def hook_at(addr,fn):
+    def handler(vm,addr,size,data):
+        vm.reg_write(UC_ARM_REG_R0,fn() or 0)
+        vm.reg_write(UC_ARM_REG_PC,vm.reg_read(UC_ARM_REG_LR))
+    cpu.hook_add(UC_HOOK_CODE,handler,begin=addr,end=addr)
+def hook(name,fn):hook_at(symbols[name],fn)
+def call(name,*args):
+    for reg,v in zip(regs,args):cpu.reg_write(reg,v)
+    cpu.reg_write(UC_ARM_REG_SP,stack)
+    cpu.reg_write(UC_ARM_REG_LR,end)
+    try:
+        cpu.emu_start(symbols[name],end,count=20000000)
+    except Exception:
+        print(name, "pc", hex(cpu.reg_read(UC_ARM_REG_PC)), "r0-r3", [hex(r(i)) for i in range(4)])
+        raise
+    assert cpu.reg_read(UC_ARM_REG_PC)==end,name
+    return r(0)
+
+hook("__syscall_getreent",lambda:symbols["_impure_data"])
+hook("CZDiag_Log",lambda:0)
+hook("_Znwj",lambda:alloc(r(0)))
+
+# Execute the actual game-rules branch. Stub constructors and engine command sinks.
+args=[prefix+"gdb.exe","-nx","-batch",elf]
+for expr in ["(unsigned)&((globalvars_t*)0)->deathmatch",
+             "(unsigned)&((globalvars_t*)0)->maxClients",
+             "(unsigned)&((enginefuncs_t*)0)->pfnServerCommand",
+             "(unsigned)&((enginefuncs_t*)0)->pfnServerExecute"]:
+    args.extend(["-ex","p/x "+expr])
+offsets=[int(v,16) for v in re.findall(r"\$\d+ = (0x[0-9a-f]+)",subprocess.check_output(args,text=True))]
+death,maxclients,servercmd,serverexec=offsets
+globals_ptr=alloc(256)
+put(symbols["czcs_server_gpGlobals"],globals_ptr)
+put(globals_ptr+maxclients,2)
+put(symbols["czcs_server_g_engfuncs"]+servercmd,client_stub)
+put(symbols["czcs_server_g_engfuncs"]+serverexec,quit_stub)
+server_commands=[]
+hook_at(client_stub,lambda:server_commands.append(string(r(0))))
+hook_at(quit_stub,lambda:0)
+selected=[]
+hook("czcs_server__ZN17CHalfLifeTrainingC1Ev",lambda:selected.append("training"))
+hook("czcs_server__ZN18CHalfLifeMultiplayC1Ev",lambda:selected.append("multiplayer"))
+for value,want in [(0.0,"training"),(1.0,"multiplayer")]:
+    cpu.mem_write(globals_ptr+death,struct.pack("<f",value))
+    call("czcs_server__Z16InstallGameRulesv")
+    assert selected[-1]==want
+assert server_commands==["exec game.cfg\n"]*2
+
+# Exercise the native menu through public methods, with a real framebuffer and font.
+commands=[]
+hook("Cbuf_AddText",lambda:commands.append(string(r(0))))
+fb=base+0x400000
+guard=b"\x92"*16
+cpu.mem_write(fb-16,guard)
+cpu.mem_write(fb+320*240*2,guard)
+def draw(keyboard=0):
+    call("CZUI_Draw",fb,keyboard)
+    assert cpu.mem_read(fb-16,16)==guard
+    assert cpu.mem_read(fb+320*240*2,16)==guard
+def save(name):
+    from PIL import Image
+    image=Image.new("RGB",(320,240))
+    data=bytes(cpu.mem_read(fb,320*240*2))
+    px=image.load()
+    for x in range(320):
+        for y in range(240):
+            val=struct.unpack_from("<H",data,2*(x*240+239-y))[0]
+            px[x,y]=((val>>11)*255//31,((val>>5)&63)*255//63,(val&31)*255//31)
+    folder=elf.parent.parent/"host-test"
+    folder.mkdir(exist_ok=True)
+    image.save(folder/name)
+draw()
+save("bottom-main.png")
+menu="\\yBuy equipment\n\n\\w1. Pistols\n2. Shotguns\n3. SMG\n4. Rifles\n5. Machine gun\n6. Primary ammo\n7. Secondary ammo\n8. Equipment\n9. Unavailable\n0. Exit"
+call("CZUI_SetMenu",1023,text(menu))
+assert call("CZUI_HasMenu")==1
+draw()
+save("bottom-buy.png")
+titles=Path("Half-Life/cstrike/titles.txt").read_text()
+equipment=re.search(r"(?m)^CT_BuyItem\s*\{([^}]+)\}",titles)[1]
+call("CZUI_SetMenu",1023,text(equipment))
+draw()
+save("bottom-equipment.png")
+assert call("CZUI_Dirty")==0
+call("CZUI_SetMenu",1023,text(equipment))
+assert call("CZUI_Dirty")==0
+call("CZUI_Touch",50,45)
+assert commands==["slot1\n"] and call("CZUI_HasMenu")==0
+call("CZUI_SetMenu",512,text(menu))
+call("CZUI_Touch",50,45) # disabled first option
+assert commands==["slot1\n"]
+call("CZUI_Touch",200,189)
+assert commands==["slot1\n","slot10\n"] and call("CZUI_HasMenu")==0
+call("CZUI_SetMenu",1,text("x"*2000))
+draw()
+cpu.mem_write(fb,b"\xbe"* (320*240*2))
+draw(1)
+assert cpu.mem_read(fb+2*(100*240+139),2)==b"\xbe"*2
+print("PASS: rules selection, bottom menu/font rendering, framebuffer bounds, valid/disabled/exit touch choices and keyboard preservation")
+
+# Verify that the linked CS HUD bridge actually supplies and expires the native menu.
+args=[prefix+"gdb.exe","-nx","-batch",elf]
+for expr in ["sizeof(CHudMenu)","(unsigned)&((CHudMenu*)0)->m_bitsValidSlots",
+             "(unsigned)&((CHudMenu*)0)->m_flShutoffTime","(unsigned)&((CHud*)0)->m_flTime"]:
+    args.extend(["-ex","p/x "+expr])
+size,slots,timeout,hudtime=[int(v,16) for v in re.findall(r"\$\d+ = (0x[0-9a-f]+)",subprocess.check_output(args,text=True))]
+hud=alloc(size)
+put(hud+slots,1)
+cpu.mem_write(symbols["czcs_client_gHUD"]+hudtime,struct.pack("<f",20))
+cpu.mem_write(hud+timeout,struct.pack("<f",-1))
+cpu.mem_write(symbols["czcs_client_g_szMenuString"],menu.encode()+b"\0")
+cpu.reg_write(UC_ARM_REG_S0,struct.unpack("<I",struct.pack("<f",20))[0])
+call("czcs_client__ZN8CHudMenu4DrawEf",hud)
+assert call("CZUI_HasMenu")==1
+cpu.mem_write(hud+timeout,struct.pack("<f",1))
+cpu.reg_write(UC_ARM_REG_S0,struct.unpack("<I",struct.pack("<f",20))[0])
+call("czcs_client__ZN8CHudMenu4DrawEf",hud)
+assert call("CZUI_HasMenu")==0
+print("PASS: real CS HUD Draw publishes menus to the bottom screen and clears them on expiry")

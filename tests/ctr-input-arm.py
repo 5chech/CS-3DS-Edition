@@ -43,6 +43,7 @@ hook("hidKeysDown",lambda:down)
 hook("hidKeysUp",lambda:up)
 hook("hidKeysHeld",lambda:held)
 hook("Joy_AxisMotionEvent",lambda:0)
+hook("DrawSubscreen",lambda:0)  # Framebuffer behavior has its own ARM regression.
 hook("Key_Event",lambda:events.append((r(0),r(1))))
 hook("Key_GetBinding",lambda:0)
 hook("CZDiag_Log",lambda:0)
