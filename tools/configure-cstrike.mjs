@@ -16,7 +16,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0010');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0011');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -295,3 +295,34 @@ if(!menuCode.includes('CZUI_SetMenu(m_bitsValidSlots')){
 edit("regamelite/dlls/gamerules.cpp","if (!gpGlobals->deathmatch)\n\t\treturn new CHalfLifeTraining;","CZDiag_Log(\"phase=cs_rules deathmatch=%.0f maxclients=%.0f\", gpGlobals->deathmatch, (double)gpGlobals->maxClients);\n\tif (!gpGlobals->deathmatch)\n\t\treturn new CHalfLifeTraining;");
 edit("regamelite/dlls/client.cpp","BOOL HandleMenu_ChooseTeam(CBasePlayer *player, int slot)\n{","BOOL HandleMenu_ChooseTeam(CBasePlayer *player, int slot)\n{\n\tCZDiag_Log(\"phase=team_begin slot=%d team=%d joining=%d dead=%.0f\", slot,\n\t\t(int)player->m_iTeam, (int)player->m_iJoiningState, (double)player->pev->deadflag);");
 edit("regamelite/dlls/client.cpp","void HandleMenu_ChooseAppearance(CBasePlayer *player, int slot)\n{","void HandleMenu_ChooseAppearance(CBasePlayer *player, int slot)\n{\n\tCZDiag_Log(\"phase=class_begin slot=%d team=%d joining=%d\", slot,\n\t\t(int)player->m_iTeam, (int)player->m_iJoiningState);");
+
+// The CS listen server and client register models through Mod_FindName.
+// Resolve only known stock variants after path normalization, before cache lookup.
+const modelSource = 'Xash3DS/engine/common/model.c';
+edit(modelSource, 'model_t *Mod_FindName( const char *filename, qboolean create )',
+    `static const char *CZCS_SharedPlayerModel( const char *name )
+{
+	static const struct { const char *variant; const char *shared; } aliases[] =
+	{
+		{ "models/player/urban/urban.mdl", "models/player/gign/gign.mdl" },
+		{ "models/player/gsg9/gsg9.mdl", "models/player/gign/gign.mdl" },
+		{ "models/player/arctic/arctic.mdl", "models/player/leet/leet.mdl" },
+		{ "models/player/guerilla/guerilla.mdl", "models/player/terror/terror.mdl" }
+	};
+	static unsigned reported;
+	for( unsigned i = 0; i < sizeof(aliases) / sizeof(aliases[0]); ++i )
+	{
+		if( Q_stricmp( name, aliases[i].variant ) ) continue;
+		if( !(reported & (1u << i)) )
+		{
+			reported |= 1u << i;
+			CZDiag_Log( "phase=shared_player_model variant=%s shared=%s", name, aliases[i].shared );
+		}
+		return aliases[i].shared;
+	}
+	return name;
+}
+
+model_t *Mod_FindName( const char *filename, qboolean create )`);
+edit(modelSource, '// search the currently loaded models',
+    'filename = CZCS_SharedPlayerModel( name );\n\tif( filename != name ) Q_strncpy( name, filename, sizeof( name ));\n\n\t// search the currently loaded models');
