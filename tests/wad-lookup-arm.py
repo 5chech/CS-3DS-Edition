@@ -55,11 +55,17 @@ def text(value):
     cpu.mem_write(addr,value.encode()+b"\0")
     return addr
 handles={}
+active=set()
+peak=0
 def openfile():
+    global peak
+    if len(active)>=16:return -1
     path=string(r(0))
     data=Path(path).read_bytes()
     fd=len(handles)+10
     handles[fd]=[data,0]
+    active.add(fd)
+    peak=max(peak,len(active))
     return fd
 def read():
     data,pos=handles[r(0)]
@@ -83,12 +89,12 @@ hook("_Mem_Free",lambda:0)
 hook("open",openfile)
 hook("read",read)
 hook("lseek",seek)
-hook("close",lambda:0)
+hook("close",lambda:active.discard(r(0)))
 hook("stat",lambda:0)
 hook("MsgDev",lambda:0)
 head=0
-for path in ["Half-Life/valve/halflife.wad","Half-Life/valve/decals.wad","Half-Life/cstrike/cs_dust.wad"]:
-    wad=call("W_Open",text(path),text("rb"))
+for path in sorted(Path("Half-Life/valve").glob("*.wad")) + sorted(Path("Half-Life/cstrike").glob("*.wad")):
+    wad=call("W_Open",text(str(path).replace(chr(92),"/")),text("rb"))
     assert wad,path
     search=allocate(1040)
     put(search+1028,wad)
@@ -99,6 +105,7 @@ bsp=Path("Half-Life/cstrike/maps/de_dust2.bsp").read_bytes()
 offset,length=struct.unpack_from("<ii",bsp,4+2*8)
 texture_count=struct.unpack_from("<i",bsp,offset)[0]
 found=missing=embedded=0
+assert not active, "Archive indexing retained file handles"
 for i in range(texture_count):
     rel=struct.unpack_from("<i",bsp,offset+4+i*4)[0]
     if rel<0:continue
@@ -109,7 +116,17 @@ for i in range(texture_count):
     for wad in ["cs_dust","decals","halflife"]:
         result=call("FS_FindFile",text(wad+".wad/"+name+".mip"),0,0)
         if result:break
-    if result:found+=1
+    if result:
+        found+=1
+        index=base+512
+        result=call("FS_FindFile",text(wad+".wad/"+name+".mip"),index,0)
+        archive=get(result+1028)
+        entry=get(archive+1044)+32*get(index)
+        out_size=base+520
+        loaded=call("W_ReadLump",archive,entry,out_size)
+        assert loaded and get(out_size)>40,name
+        assert string(loaded).lower()==name.lower(),name
+        assert not active, "Texture read retained an archive handle"
     else:
         print("missing",name)
         missing+=1
@@ -132,3 +149,6 @@ call("Mod_LoadEntities",data+4)
 names=[string(names_ptr+i*32) for i in range(get(count_ptr))]
 print("Parsed world WADs",names)
 assert names[:3]==["halflife","decals","cs_dust"]
+
+assert not active and peak==1
+print("PASS: all WADs indexed and Dust2 lumps read with a 16-handle limit; peak",peak)
