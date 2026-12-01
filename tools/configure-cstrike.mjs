@@ -16,7 +16,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0004');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0005');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -181,3 +181,57 @@ edit(localize, `memcpy( autf16, pFileBuf + 2, unicodeLength - 1 );
 		Q_UTF16ToUTF8( autf16, afile, ansiLength, STRINGCONVERT_ASSERT_REPLACE );`,
     'afile[0] = 0;\n\t\tQ_UTF16ToUTF8( autf16, afile, ansiLength, STRINGCONVERT_ASSERT_REPLACE );\n\t\tEngFuncs::COM_FreeFile( pFileBuf );');
 edit(localize, 'delete[] afile;\n\t\tdelete[] autf16;\n\n\t\tEngFuncs::COM_FreeFile( pFileBuf );', 'free( afile );');
+
+const zoneSource = 'Xash3DS/engine/common/zone.c';
+const imageSource = 'Xash3DS/engine/common/imagelib/img_utils.c';
+edit(imageSource, '#include "imagelib.h"', '#include "imagelib.h"\n#include "platform/ctr/cz_memory_diag.h"');
+edit(imageSource, '// reallocate image buffer\n\timage.rgba = Mem_Alloc( host.imagepool, image.size );',
+    '// Keep the staging buffer in the image pool until its owner releases it.\n\timage.rgba = CZMem_AllocIndexed( host.imagepool, image.size, __FILE__, __LINE__ );');
+edit(imageSource, 'Mem_FreePool( &host.imagepool );', 'Mem_FreePool( &host.imagepool );\n\tCZMem_EndIndexed();');
+edit(zoneSource, '#include "platform/ctr/cz_memory_diag.h"', '#include "platform/ctr/cz_memory_diag.h"\n#include <3ds.h>');
+const signature = 'void *_Mem_Alloc( byte *poolptr, size_t size, const char *filename, int fileline )';
+const internal = 'static void *Mem_AllocInternal( byte *poolptr, size_t size, const char *filename, int fileline, qboolean indexed )';
+edit(zoneSource, signature + '\n{', `static void *imageSlot;
+static qboolean imageSlotBusy;
+static unsigned imageUses, imageMisses;
+${internal};
+
+${signature}
+{
+	return Mem_AllocInternal( poolptr, size, filename, fileline, false );
+}
+
+void *CZMem_AllocIndexed( byte *pool, size_t size, const char *file, int line )
+{
+	return Mem_AllocInternal( pool, size, file, line, true );
+}
+
+void CZMem_EndIndexed( void )
+{
+	if( imageSlotBusy ) Sys_Error( "Indexed image still live after pool teardown" );
+	if( imageSlot ) linearFree( imageSlot );
+	imageSlot = NULL;
+	imageUses = imageMisses = 0;
+}
+
+${internal}
+{`);
+edit(zoneSource, 'mem = (memheader_t *)malloc( sizeof( memheader_t ) + size + sizeof( int ));', `mem = NULL;
+		if( indexed && !imageSlotBusy && size <= 1024 * 1024 )
+		{
+			if( !imageSlot ) imageSlot = linearAlloc( sizeof( memheader_t ) + 1024 * 1024 + sizeof( int ) );
+			if( imageSlot )
+			{
+				mem = imageSlot;
+				imageSlotBusy = true;
+				imageUses++;
+				if( imageUses == 1 || imageUses == 256 || ( size == 152832 && imageUses < 1024 ) )
+					CZDiag_Log( "phase=indexed_slot uses=%u bytes=%lu", imageUses, (unsigned long)size );
+			}
+		}
+		if( !mem )
+		{
+			if( indexed && imageMisses++ < 8 ) CZMem_Snapshot( "indexed_fallback", NULL, size );
+			mem = malloc( sizeof( memheader_t ) + size + sizeof( int ) );
+		}`);
+edit(zoneSource, '\n\t\tfree( mem );', '\n\t\tif( mem == imageSlot ) imageSlotBusy = false;\n\t\telse free( mem );');
