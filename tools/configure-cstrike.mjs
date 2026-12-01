@@ -16,7 +16,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0003');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0004');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -111,3 +111,73 @@ edit(game, '\n}\n\nvoid CL_FreeEdicts( void )', `
 }
 
 void CL_FreeEdicts( void )`);
+
+const common = 'Xash3DS/engine/common/common.c';
+const fsSource = 'Xash3DS/engine/common/filesystem.c';
+const localize = 'Xash3DS/mainui_3ds/MenuStrings.cpp';
+edit(fsSource, '#include "common.h"', '#include "common.h"\n#include <limits.h>\n#include "platform/ctr/cz_memory_diag.h"');
+const loader = fs.readFileSync('native/cstrike/cz_dll_file.inc', 'utf8').trimEnd();
+edit(fsSource, 'byte *FS_LoadFile( const char *path,', loader + '\n\nbyte *FS_LoadFile( const char *path,');
+edit('Xash3DS/engine/common/common.h', 'byte* COM_LoadFileForMe(', 'byte *FS_LoadDLLFile( const char *path, int *pLength );\nbyte* COM_LoadFileForMe(');
+
+const copyFile = `pfile = FS_LoadFile( name, &iLength, false );
+	if( pLength ) *pLength = iLength;
+
+	if( pfile )
+	{
+		file = malloc( iLength + 1 );
+		Q_memcpy( file, pfile, iLength );
+		file[iLength] = '\\0';
+		Mem_Free( pfile );
+		pfile = file;
+	}
+
+	return pfile;`;
+const oldLocals = 'string\tname;\n\tbyte\t*file, *pfile;\n\tfs_offset_t\tiLength;';
+const normalizePath = `if( !filename || !*filename )
+	{
+		if( pLength ) *pLength = 0;
+		return NULL;
+	}
+
+	Q_strncpy( name, filename, sizeof( name ));
+	COM_FixSlashes( name );`;
+edit(common, oldLocals + '\n\n\t' + normalizePath + '\n\n\t' + copyFile,
+    'string\tname;\n\n\t' + normalizePath + '\n\n\treturn FS_LoadDLLFile( name, pLength );');
+edit(common, oldLocals + '\n\n\tASSERT( usehunk == 5 );\n\n\t' + normalizePath + '\n\n\t' + copyFile,
+    'ASSERT( usehunk == 5 );\n\treturn COM_LoadFileForMe( filename, pLength );');
+
+// Strip the UTF-16LE BOM in the owned buffer. Moving the payload down by two
+// bytes leaves an aligned, in-bounds terminator even without a NUL on disk.
+edit(localize, `int ansiLength = unicodeLength + 1;
+		char *afile = new char[ansiLength]; // save original pointer, so we can free it later
+		uchar16 *autf16 = new uchar16[unicodeLength/2 + 1];`, `if( unicodeLength < 4 || ( unicodeLength & 1 ) ||
+			(unsigned char)pFileBuf[0] != 0xff || (unsigned char)pFileBuf[1] != 0xfe )
+		{
+			Con_Printf( "Invalid UTF-16LE dictionary %s\\n", filename );
+			EngFuncs::COM_FreeFile( pFileBuf );
+			return;
+		}
+		uchar16 *autf16 = (uchar16 *)pFileBuf;
+		memmove( pFileBuf, pFileBuf + 2, unicodeLength - 2 );
+		autf16[unicodeLength / 2 - 1] = 0;
+
+		// Each surrogate pair uses four bytes and fits in the six budgeted here.
+		size_t capacity = 1;
+		for( const uchar16 *unit = autf16; *unit; ++unit )
+			capacity += 1 + ( *unit > 0x7f ) + ( *unit > 0x7ff );
+		char *afile = capacity <= INT_MAX ? (char *)malloc( capacity ) : NULL;
+		if( !afile )
+		{
+			Con_Printf( "Could not allocate %lu bytes for dictionary %s\\n", (unsigned long)capacity, filename );
+			EngFuncs::COM_FreeFile( pFileBuf );
+			return;
+		}
+		int ansiLength = (int)capacity;`);
+edit(localize, '#include <ctype.h>', '#include <ctype.h>\n#include <limits.h>\n#include <stdlib.h>');
+edit(localize, `memcpy( autf16, pFileBuf + 2, unicodeLength - 1 );
+		autf16[unicodeLength/2-1] = 0; //null terminator
+
+		Q_UTF16ToUTF8( autf16, afile, ansiLength, STRINGCONVERT_ASSERT_REPLACE );`,
+    'afile[0] = 0;\n\t\tQ_UTF16ToUTF8( autf16, afile, ansiLength, STRINGCONVERT_ASSERT_REPLACE );\n\t\tEngFuncs::COM_FreeFile( pFileBuf );');
+edit(localize, 'delete[] afile;\n\t\tdelete[] autf16;\n\n\t\tEngFuncs::COM_FreeFile( pFileBuf );', 'free( afile );');
