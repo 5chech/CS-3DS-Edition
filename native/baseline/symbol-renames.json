@@ -1,0 +1,43 @@
+{
+  "client": [
+    "gMobileEngfuncs",
+    "cl_lw",
+    "CL_IsThirdPerson",
+    "cl_forwardspeed",
+    "cl_backspeed",
+    "cl_sidespeed",
+    "m_pitch",
+    "m_yaw",
+    "_DotProduct",
+    "_VectorAdd",
+    "_VectorCopy",
+    "_VectorSubtract",
+    "AngleBetweenVectors",
+    "AngleIMatrix",
+    "AngleMatrix",
+    "AngleVectorsTranspose",
+    "CrossProduct",
+    "Distance",
+    "Length",
+    "nanmask",
+    "NormalizeAngles",
+    "PM_DrawPhysEntBBox",
+    "PM_DrawRectangle",
+    "Q_log2",
+    "VectorCompare",
+    "VectorInverse",
+    "VectorMA",
+    "VectorMatrix",
+    "VectorNormalize",
+    "VectorScale",
+    "VectorTransform"
+  ],
+  "mainui": [
+    "table_cp1251",
+    "cvartypes",
+    "_Z12COM_FileBasePKcPc",
+    "_Z16Q_IsValidUChar32j",
+    "_Z15Q_UTF8ToUChar32PKcRjRb",
+    "_Z17Q_UnicodeValidatePKc"
+  ]
+}

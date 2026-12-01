@@ -56,5 +56,7 @@ try {
  fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  const dist=path.join(root,'dist',`probe-${stamp}`);fs.mkdirSync(dist,{recursive:true});
  for(const name of ['cz3ds-probe.3dsx','manifest.json']) fs.copyFileSync(path.join(out,name),path.join(dist,name));
+ const deployment=path.join(dist,'sd-card','3ds','cz3ds');fs.mkdirSync(deployment,{recursive:true});
+ fs.copyFileSync(path.join(out,'cz3ds-probe.3dsx'),path.join(deployment,'cz3ds.3dsx'));
  console.log(`Built environment probe: ${dist}. Not yet hardware tested.`);
 } catch(e) {console.error(e.message);process.exitCode=1;}
