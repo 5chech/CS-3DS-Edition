@@ -1,0 +1,8 @@
+/Half-Life/
+/research/
+/.toolchain/
+/.cache/
+/build/
+/dist/
+/reports/local/
+*.log

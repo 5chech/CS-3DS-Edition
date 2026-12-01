@@ -1,0 +1,18 @@
+[submodule "source/Xash3DS"]
+	path = source/Xash3DS
+	url = https://github.com/masterfeizz/Xash3DS.git
+[submodule "source/picaGL"]
+	path = source/picaGL
+	url = https://github.com/masterfeizz/picaGL.git
+[submodule "source/cs16-client"]
+	path = source/cs16-client
+	url = https://github.com/fgsfdsfgs/cs16-client.git
+[submodule "source/regamelite"]
+	path = source/regamelite
+	url = https://github.com/fgsfdsfgs/regamelite.git
+[submodule "source/hlsdk_3ds"]
+	path = source/hlsdk_3ds
+	url = https://github.com/masterfeizz/hlsdk_3ds.git
+[submodule "source/libctru"]
+	path = source/libctru
+	url = https://github.com/devkitPro/libctru.git
