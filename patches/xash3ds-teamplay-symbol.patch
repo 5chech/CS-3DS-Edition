@@ -1,0 +1,61 @@
+diff --git a/engine/server/server.h b/engine/server/server.h
+index e578d92..3016452 100644
+--- a/engine/server/server.h
++++ b/engine/server/server.h
+@@ -460,7 +460,7 @@ extern	convar_t		*mp_consistency;
+ extern	convar_t		*public_server;
+ extern	convar_t		*physinfo;
+ extern	convar_t		*deathmatch;
+-extern	convar_t		*teamplay;
++extern	convar_t		*sv_teamplay;
+ extern	convar_t		*skill;
+ extern	convar_t		*coop;
+ extern	convar_t		*sv_corpse_solid;
+diff --git a/engine/server/sv_main.c b/engine/server/sv_main.c
+index aade17c..43002bc 100644
+--- a/engine/server/sv_main.c
++++ b/engine/server/sv_main.c
+@@ -81,7 +81,7 @@ convar_t	*sv_quakehulls;
+ convar_t	*mp_consistency;
+ convar_t	*clockwindow;
+ convar_t	*deathmatch;
+-convar_t	*teamplay;
++convar_t	*sv_teamplay;
+ convar_t	*skill;
+ convar_t	*coop;
+ convar_t	*sv_skipshield; // HACK for shield
+@@ -887,7 +887,7 @@ void SV_Init( void )
+ 
+ 	skill = Cvar_Get ("skill", "1", CVAR_LATCH, "game skill level" );
+ 	deathmatch = Cvar_Get ("deathmatch", "0", CVAR_LATCH|CVAR_SERVERINFO, "displays deathmatch state" );
+-	teamplay = Cvar_Get ("teamplay", "0", CVAR_LATCH|CVAR_SERVERINFO, "displays teamplay state" );
++	sv_teamplay = Cvar_Get ("teamplay", "0", CVAR_LATCH|CVAR_SERVERINFO, "displays teamplay state" );
+ 	coop = Cvar_Get ("coop", "0", CVAR_LATCH|CVAR_SERVERINFO, "displays cooperative state" );
+ 	Cvar_Get ("protocol", va( "%i", PROTOCOL_VERSION ), CVAR_INIT, "displays server protocol version" );
+ 	Cvar_Get ("defaultmap", "", CVAR_SERVERNOTIFY, "holds the multiplayer mapname" );
+diff --git a/engine/server/sv_cmds.c b/engine/server/sv_cmds.c
+index b2e4e49..b7424e8 100644
+--- a/engine/server/sv_cmds.c
++++ b/engine/server/sv_cmds.c
+@@ -260,7 +260,7 @@ void SV_Map_f( void )
+ 	NET_Config( ( sv_maxclients->integer > 1 ), true );
+ 
+ 	// changing singleplayer to multiplayer or back. refresh the player count
+-	if(( sv_maxclients->modified ) || ( deathmatch->modified ) || ( coop->modified ) || ( teamplay->modified ))
++	if(( sv_maxclients->modified ) || ( deathmatch->modified ) || ( coop->modified ) || ( sv_teamplay->modified ))
+ 		Host_ShutdownServer();
+ 
+ 	SCR_BeginLoadingPlaque( false );
+diff --git a/engine/server/sv_init.c b/engine/server/sv_init.c
+index 5110fea..ffbd845 100644
+--- a/engine/server/sv_init.c
++++ b/engine/server/sv_init.c
+@@ -518,7 +518,7 @@ qboolean SV_SpawnServer( const char *mapname, const char *startspot )
+ 
+ 	sv_maxclients->modified = false;
+ 	deathmatch->modified = false;
+-	teamplay->modified = false;
++	sv_teamplay->modified = false;
+ 	coop->modified = false;
+ 
+ 	if( !svs.initialized )

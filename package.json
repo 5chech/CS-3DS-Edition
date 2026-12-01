@@ -1,0 +1,14 @@
+{
+  "name": "czero-new3ds-port",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Initial New Nintendo 3DS port research and diagnostics; not a playable game",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/asset-audit.test.mjs tests/audit-symbols.test.mjs tests/project.test.mjs",
+    "check:sources": "node tools/sources.mjs check",
+    "check:interfaces": "node tools/check-interfaces.mjs",
+    "prepare:baseline": "node tools/prepare-baseline.mjs",
+    "build:probe": "node tools/build-probe.mjs"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "path": "source/Xash3DS",
+      "role": "engine baseline",
+      "url": "https://github.com/masterfeizz/Xash3DS.git",
+      "revision": "8590409d01ddd39e01a0b7eb82a91e98867472e2"
+    },
+    {
+      "path": "source/Xash3DS/mainui_3ds",
+      "role": "3DS baseline menu",
+      "url": "https://github.com/masterfeizz/mainui_3ds.git",
+      "revision": "a7bdb020c8d22a238351913d40e2e6886d73c2f3"
+    },
+    {
+      "path": "source/Xash3DS/mainui_3ds/miniutl",
+      "role": "menu utility dependency",
+      "url": "https://github.com/FWGS/miniutl",
+      "revision": "f8f54001d3df9e2dcc79e7560686292ddf5257ed"
+    },
+    {
+      "path": "source/picaGL",
+      "role": "3DS graphics baseline",
+      "url": "https://github.com/masterfeizz/picaGL.git",
+      "revision": "39039f3a40d4e5bc6c69aac96668401d121c002b"
+    },
+    {
+      "path": "source/hlsdk_3ds",
+      "role": "Half-Life baseline client/server; not Counter-Strike",
+      "url": "https://github.com/masterfeizz/hlsdk_3ds.git",
+      "revision": "bd49c261acc3ebf597053b9bc57b69de1249b210"
+    },
+    {
+      "path": "source/cs16-client",
+      "role": "older portable client candidate; Condition Zero support incomplete",
+      "url": "https://github.com/fgsfdsfgs/cs16-client.git",
+      "revision": "4fab3afdf81e84bb08249c6994cbecb029f4ed69"
+    },
+    {
+      "path": "source/regamelite",
+      "role": "portable Counter-Strike server/bot candidate",
+      "url": "https://github.com/fgsfdsfgs/regamelite.git",
+      "revision": "507b85de64f143ade962a3f3ba8c2843fe7b17a0"
+    },
+    {
+      "path": "source/libctru",
+      "role": "API reference version 2.7.0; not a locally installed binary toolchain",
+      "url": "https://github.com/devkitPro/libctru.git",
+      "revision": "36fe1ada5b7ebe53ba4decda36d764a55f8fefb6"
+    }
+  ]
+}
