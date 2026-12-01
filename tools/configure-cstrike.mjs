@@ -16,7 +16,60 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+maxplayers","2","+map","de_dust2",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0001');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0002');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
+
+// CS-only memory investigation. Preserve the tested Half-Life allocator profile.
+for(const name of ['cz_memory_diag.c','cz_memory_diag.h'])fs.copyFileSync(path.join('native/cstrike',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
+edit('Xash3DS/engine/common/host.c','u32 __ctru_linear_heap_size = 0;','u32 __ctru_linear_heap_size = 24 * 1024 * 1024;');
+edit('Xash3DS/engine/common/host.c','#include "platform/ctr/cz3ds_diag.h"','#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
+edit('Xash3DS/engine/common/host.c','CZDiag_Log("phase=common_ready");','CZDiag_Log("phase=common_ready");\n\tCZMem_Snapshot("common_ready",NULL,0);');
+edit('Xash3DS/engine/server/sv_init.c','#include "platform/ctr/cz3ds_diag.h"','#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
+edit('Xash3DS/engine/server/sv_init.c','CZDiag_Log("phase=map_begin map=%s",mapname);','CZDiag_Log("phase=map_begin map=%s",mapname);\n\tCZMem_Snapshot("map_begin",mapname,0);');
+edit('Xash3DS/engine/client/gl_studio.c','#include "common.h"','#include "common.h"\n#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
+edit('Xash3DS/engine/client/gl_studio.c','if( loaded ) *loaded = false;',
+ 'if( loaded ) *loaded = false;\n\tstatic unsigned diagnostic_models;\n\tif(buffer && diagnostic_models++ < 256) {\n\t\tconst studiohdr_t *disk=(const studiohdr_t *)buffer;\n\t\tCZDiag_Log("phase=studio_header model=%s length=%d cache_offset=%d textures=%d",mod->name,disk->length,disk->texturedataindex,disk->numtextures);\n\t\tCZMem_Snapshot("studio_begin",mod->name,disk->texturedataindex>0?(size_t)disk->texturedataindex:(size_t)disk->length);\n\t}');
+edit('Xash3DS/engine/common/zone.c','#include "common.h"','#include "common.h"\n#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
+const zone=path.join(root,'Xash3DS/engine/common/zone.c');
+let z=fs.readFileSync(zone,'utf8');
+if(!z.includes('static void CZMem_PoolFailure')) {
+ const helper=`static void CZMem_PoolFailure(mempool_t *pool,size_t requested,const char *file,int line)
+{
+    CZDiag_Log("phase=allocation_failed pool=%s request=%lu file=%s line=%d counters_include_pending=1",pool->name,(unsigned long)requested,file,line);
+    CZMem_Snapshot("allocation_failed",pool->name,requested);
+    // Fixed stack storage; do not allocate memory while reporting allocation failure.
+    mempool_t *largest[12]={0}; unsigned scanned=0;
+    for(mempool_t *p=poolchain;p && scanned++<4096;p=p->next) {
+        if(p->sentinel1!=MEMHEADER_SENTINEL1) break;
+        for(unsigned i=0;i<12;i++)if(!largest[i]||p->realsize>largest[i]->realsize) {
+            for(unsigned j=11;j>i;j--)largest[j]=largest[j-1];
+            largest[i]=p;break;
+        }
+    }
+    for(unsigned i=0;i<12 && largest[i];i++)CZDiag_Log("phase=pool_usage rank=%u name=%s payload=%lu real=%lu",i,largest[i]->name,(unsigned long)largest[i]->totalsize,(unsigned long)largest[i]->realsize);
+}
+
+`;
+ z=z.replace('void *_Mem_Alloc(',helper+'void *_Mem_Alloc(');
+ for(const variable of ['clump','mem']) {
+  const before='if( '+variable+' == NULL ) Sys_Error( "Mem_Alloc: out of memory (alloc at %s:%i)\\n", filename, fileline );';
+  const after='if( '+variable+' == NULL ) { CZMem_PoolFailure(pool,size,filename,fileline); Sys_Error( "Mem_Alloc: out of memory (alloc at %s:%i)\\n", filename, fileline ); }';
+  if(!z.includes(before))throw Error('Missing allocator failure context '+variable);z=z.replace(before,after);
+ }
+ fs.writeFileSync(zone,z);
+}
+// picaGL cannot dereference a failed texture allocation after a heap rebalance.
+const tex=path.join(root,'picaGL/source/texture.c');
+let t=fs.readFileSync(tex,'utf8').replaceAll('\r\n','\n');
+if(!t.includes('CZMem_GpuFailure')) {
+ t='#include <stddef.h>\nextern void CZMem_GpuFailure(size_t bytes,const char *stage) __attribute__((noreturn));\n'+t;
+ const before='if(!ret)\n\t\tret = linearAlloc(size);';
+ if(!t.includes(before))throw Error('Missing PICA allocator context');
+ t=t.replace(before,before+'\n\tif(!ret) CZMem_GpuFailure(size,"pica_texture");');
+ t=t.replace('if(!tiled_output)\n\t\t\treturn;','if(!tiled_output)\n\t\t\tCZMem_GpuFailure(texture->width * texture->height * texture->bpp,"pica_tile");');
+ fs.writeFileSync(tex,t);
+}
+
+edit('Xash3DS/engine/common/host.c','24 * 1024 * 1024; // use SDK automatic heap split on New 3DS','24 * 1024 * 1024; // CS-only memory experiment: reclaim 8 MiB for normal heap');

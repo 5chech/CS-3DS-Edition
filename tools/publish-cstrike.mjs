@@ -8,24 +8,39 @@ if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(ro
 function check(script,args){const r=spawnSync(process.execPath,[script,root,...args],{encoding:'utf8',maxBuffer:4*1024*1024});if(r.error||r.status)throw Error(r.error?.message||r.stderr||r.stdout);console.log(r.stdout.trim());}
 check('tools/check-cstrike-abi.mjs',[]);check('tools/publish-baseline.mjs',['--audit-only']);
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-if(!read('Xash3DS/engine/common/launcher.c').includes('"-game","cstrike"')||!read('Xash3DS/engine/platform/ctr/cz_build_id.h').includes('cs-0001'))throw Error('CS startup/build identity not configured');
+if(!read('Xash3DS/engine/common/launcher.c').includes('"-game","cstrike"')||!read('Xash3DS/engine/platform/ctr/cz_build_id.h').includes('cs-0002'))throw Error('CS startup/build identity not configured');
+const heapFile=path.join(root,'logs/linear-heap-setting.bin');
+const dumped=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-objcopy.exe',['-O','binary','-j','.data.__ctru_linear_heap_size',path.join(root,'Xash3DS/build/host.o'),heapFile],{encoding:'utf8'});
+if(dumped.status||!fs.existsSync(heapFile))throw Error('Cannot verify compiled heap profile');
+const heapBytes=fs.readFileSync(heapFile);
+if(heapBytes.length!==4||heapBytes.readUInt32LE()!==24*1024*1024)throw Error('Compiled CS heap profile differs from 24 MiB');
 if(process.argv.includes('--audit-only'))process.exit(0);
 const stamp=new Date().toISOString().replaceAll(/[:.]/g,'-'),staging=path.join(root,'cs-delivery-'+stamp);
 const data=path.join(staging,'game-data/3ds/cz3ds/runtime/cstrike'),app=path.join(staging,'sd-card/3ds/cz3ds');fs.mkdirSync(data,{recursive:true});fs.mkdirSync(app,{recursive:true});
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const binary=fs.readFileSync(path.join(root,'Xash3DS/cz3ds.3dsx'));
 if(binary.toString('ascii',0,4)!=='3DSX')throw Error('Invalid executable');fs.writeFileSync(path.join(app,'cz3ds.3dsx'),binary,{flag:'wx'});
-const files=writePak(collectAssets(path.resolve('Half-Life/cstrike')),path.join(data,'pak0.pak'));
+let files=[],loose=[],gameDataMiB=0,dataRequirement;
+if(!process.argv.includes('--executable-only')) {
+files=writePak(collectAssets(path.resolve('Half-Life/cstrike')),path.join(data,'pak0.pak'));
 const entries=verifyPak(path.join(data,'pak0.pak'));
 for(const name of ['maps/de_dust2.bsp','models/v_knife.mdl','models/player/urban/urban.mdl','delta.lst'])if(!entries.some(e=>e.name.toLowerCase()===name))throw Error('Required CS asset missing: '+name);
-const loose=[];for(const f of fs.readdirSync('Half-Life/cstrike'))if(/\.wad$/i.test(f)){fs.copyFileSync(path.join('Half-Life/cstrike',f),path.join(data,f));loose.push({name:f,sha256:hash(fs.readFileSync(path.join(data,f)))});}
+for(const f of fs.readdirSync('Half-Life/cstrike'))if(/\.wad$/i.test(f)){fs.copyFileSync(path.join('Half-Life/cstrike',f),path.join(data,f));loose.push({name:f,sha256:hash(fs.readFileSync(path.join(data,f)))});}
 fs.copyFileSync('Half-Life/cstrike/liblist.gam',path.join(data,'liblist.gam'));
 for(const f of ['cz3ds.cfg','valve.rc'])fs.copyFileSync(path.join('native/cstrike',f),path.join(data,f));
+gameDataMiB=(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>sum+fs.statSync(path.join(data,f.name)).size,0))/1048576;
+} else {
+ const previous='dist/cstrike-2026-12-01T11-10-10-771Z';
+ const original=fs.readFileSync(path.join(previous,'game-data-manifest.json'));
+ fs.writeFileSync(path.join(staging,'required-game-data-manifest.json'),original);
+ dataRequirement={sourceBuild:previous,assetManifestSha256:hash(original),note:'Reuse the previously uploaded cstrike and valve folders. No game-data changes in cs-0002.'};
+}
+
 const configFiles=['tools/prepare-cstrike.mjs','tools/configure-cstrike.mjs','tools/build-cstrike.ps1','tools/namespace-cstrike.mjs','tools/check-cstrike-abi.mjs','tools/publish-cstrike.mjs',...fs.readdirSync('native/cstrike').map(f=>'native/cstrike/'+f)];
 const compiler=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-gcc.exe',['--version'],{encoding:'utf8'});
 const packages=spawnSync('C:/devkitPro/msys2/usr/bin/pacman.exe',['-Q'],{encoding:'utf8',env:{...process.env,PATH:'C:/devkitPro/msys2/usr/bin;'+process.env.PATH}});
 if(compiler.status||packages.status)throw Error('Toolchain metadata unavailable');
-const manifest={schema:1,kind:'experimental Counter-Strike map test; no bots enabled',buildId:'cs-0001',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cz3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,requiresExistingValveData:true,gameDataMiB:(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>sum+fs.statSync(path.join(data,f.name)).size,0))/1048576};
+const manifest={schema:1,kind:'experimental Counter-Strike map test; no bots enabled',buildId:'cs-0002',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cz3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,memoryExperiment:{linearHeapBytes:24*1024*1024,reclaimedNormalHeapBytes:8*1024*1024,studioLogLimit:256,hardwareValidated:false},requiresExistingValveData:true,gameDataMiB,dataRequirement};
 fs.writeFileSync(path.join(staging,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(staging,'game-data-manifest.json'),JSON.stringify({files,looseWads:loose},null,2)+'\n');
 fs.copyFileSync('docs/CSTRIKE_TEST.md',path.join(staging,'TESTING.md'));
