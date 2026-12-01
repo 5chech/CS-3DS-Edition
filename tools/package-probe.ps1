@@ -28,7 +28,8 @@ New-Item -ItemType Directory -Path $appDirectory -Force | Out-Null
 Copy-Item -LiteralPath $binaryPath -Destination (Join-Path $appDirectory 'cz3ds.3dsx')
 Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $staging 'BUILD.json')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\HARDWARE_TEST.md') -Destination (Join-Path $staging 'TESTING.md')
-Compress-Archive -LiteralPath (Join-Path $staging '3ds'),(Join-Path $staging 'BUILD.json'),(Join-Path $staging 'TESTING.md') -DestinationPath $archive -CompressionLevel Optimal
+Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\PROBE_NOTICES.txt') -Destination (Join-Path $staging 'NOTICES.txt')
+Compress-Archive -LiteralPath (Join-Path $staging '3ds'),(Join-Path $staging 'BUILD.json'),(Join-Path $staging 'TESTING.md'),(Join-Path $staging 'NOTICES.txt') -DestinationPath $archive -CompressionLevel Optimal
 $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 [System.IO.File]::WriteAllText(($archive+'.sha256'), ($archiveHash+'  '+[System.IO.Path]::GetFileName($archive)+"`n"))
 Write-Output ('Build ID: '+$manifest.buildId)
