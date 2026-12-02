@@ -7,10 +7,11 @@ extern "C" {
 void CZUI_SetContext(int context);
 int CZUI_Gameplay(void);
 void CZUI_Loading(const char *message);
-void CZUI_SetMenu(int slots, const char *text);
+void CZUI_SetMenu(int slots, const char *text, int isBuy);
 void CZUI_ClearMenu(void);
 int CZUI_HasMenu(void);
 int CZUI_Dirty(void);
+int CZUI_Wake(void);
 void CZUI_Draw(uint16_t *pixels, int keyboard);
 int CZUI_PanelTouch(int x, int y);
 void CZUI_Touch(int x, int y);

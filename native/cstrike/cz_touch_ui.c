@@ -18,24 +18,50 @@
 #define AMBER RGB8_to_565(255,185,45)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT };
 static int page;
 
 static int dirty = 1;
 static int gameplay;
 static char loading[96];
 static int menuSlots;
+static int buyMenu;
+static int blanked;
+static int backlightOff;
+
+int CZUI_Wake(void)
+{
+    if (!blanked && !backlightOff) return 0;
+    if (backlightOff && R_SUCCEEDED(GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTTOM))) {
+        gspLcdExit();
+        backlightOff = 0;
+    }
+    blanked = 0;
+    dirty = 1;
+    return 1;
+}
+
+static void Blank(void)
+{
+    if (!backlightOff && R_SUCCEEDED(gspLcdInit())) {
+        backlightOff = R_SUCCEEDED(GSPLCD_PowerOffBacklight(GSPLCD_SCREEN_BOTTOM));
+        if (!backlightOff) gspLcdExit();
+    }
+    blanked = 1;
+    dirty = 1;
+}
 
 void CZUI_SetContext(int context)
 {
     int active = context == 1;
-    if (gameplay != active) { gameplay = active; page = PAGE_MAIN; dirty = 1; }
+    if (gameplay != active) { CZUI_Wake(); gameplay = active; page = PAGE_MAIN; dirty = 1; }
     if (context != 2 && loading[0]) { loading[0] = 0; dirty = 1; }
     if (!active) CZUI_ClearMenu();
 }
 int CZUI_Gameplay(void) { return gameplay; }
 void CZUI_Loading(const char *message)
 {
+    CZUI_Wake();
     page = PAGE_MAIN;
     gameplay = 0;
     CZUI_ClearMenu();
@@ -101,15 +127,17 @@ static void ParseMenu(void)
     if (!title[0]) snprintf(title, sizeof(title), "Game menu");
 }
 
-void CZUI_SetMenu(int slots, const char *text)
+void CZUI_SetMenu(int slots, const char *text, int isBuy)
 {
     char clipped[sizeof(menuText)];
     snprintf(clipped, sizeof(clipped), "%s", text ? text : "");
     slots &= 1023;
-    if (menuSlots == slots && !strcmp(menuText, clipped)) return;
+    if (menuSlots == slots && buyMenu == isBuy && !strcmp(menuText, clipped)) return;
     menuSlots = slots;
     memcpy(menuText, clipped, strlen(clipped) + 1);
     ParseMenu();
+    buyMenu = isBuy;
+    CZUI_Wake();
     dirty = 1;
 }
 
@@ -117,6 +145,7 @@ void CZUI_ClearMenu(void)
 {
     if (!menuSlots) return;
     menuSlots = 0;
+    buyMenu = 0;
     menuText[0] = 0;
     dirty = 1;
 }
@@ -215,21 +244,42 @@ static void DrawSettings(uint16_t *p)
     Button(p,224,214,80,25,"Done",0,0);
 }
 
+static int MenuSlotAt(int index)
+{
+    for (int slot = 0; slot < 10; ++slot) {
+        if (!(menuSlots & (1 << slot)) && !options[slot][0]) continue;
+        if (index-- == 0) return slot;
+    }
+    return -1;
+}
+
 void CZUI_Draw(uint16_t *p, int keyboard)
 {
+    if (blanked) {
+        Rect(p,0,0,320,240,0);
+        dirty = 0;
+        return;
+    }
     int game = gameplay && !page;
     if (!keyboard) Rect(p,0,0,320,240,game ? INK : STEAM);
-    if (!keyboard && page) {
+    if (!keyboard && page == PAGE_QUIT) {
+        Heading(p,"Leave match",1);
+        Button(p,12,51,296,42,"Return to main menu",1,0);
+        Button(p,12,105,296,42,"Exit to Homebrew Launcher",1,0);
+        Button(p,12,159,296,42,"Cancel",1,0);
+    } else if (!keyboard && page) {
         DrawSettings(p);
     } else if (game && (!menuSlots || keyboard)) {
-        const char *names[] = {"CT forces","T forces","Buy","Quit"};
-        for (int i=0;i<4;i++) Button(p,i*80+2,2,76,38,names[i],1,0);
+        Button(p,4,2,100,38,"CT forces",1,0);
+        Button(p,110,2,100,38,"T forces",1,0);
+        Button(p,216,2,100,38,"Quit",1,0);
         if (!keyboard) {
             Label(p,12,61,295,"MATCH CONTROLS",AMBER);
             Rect(p,12,76,296,1,BRASS);
             if (!CZCS_Custom()) {
                 Label(p,16,94,285,"ZL / ZR    Cycle equipment",PAPER);
-                Label(p,16,119,285,"R    Fire       L    Crouch",PAPER);
+                Label(p,16,119,285,"R Fire     L Crouch     X Jump",PAPER);
+                Label(p,16,142,285,"B Buy      Y Reload     A Use",PAPER);
             } else {
                 Label(p,16,94,285,"Custom controls",PAPER);
             }
@@ -238,8 +288,11 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         }
     } else if (game) {
         Heading(p,title,1);
-        for (int i=0;i<10;i++) {
-            int x=4+(i%2)*160, y=28+(i/2)*36;
+        if (buyMenu) Button(p,213,2,103,21,"Auto-buy",1,0);
+        for (int index=0;index<10;index++) {
+            int i = MenuSlotAt(index);
+            if (i < 0) break;
+            int x=4+(index%2)*160, y=28+(index/2)*36;
             int active = menuSlots & (1<<i);
             if (!active && !options[i][0]) continue;
             Frame(p,x,y,152,32,PANEL,active ? BRASS : PANEL,active ? BRASS : PANEL);
@@ -263,14 +316,16 @@ void CZUI_Draw(uint16_t *p, int keyboard)
             if (loading[0]) Label(p,21,94,276,loading,PAPER);
             else {
                 Button(p,20,85,280,38,"Create game",0,0);
-                Button(p,20,130,280,38,"Handheld options",0,0);
-                Label(p,21,183,271,"A   Select      B   Back",PAPER);
+                Button(p,20,130,280,33,"Handheld options",0,0);
+                if (FS_FileExists("maps/de_dust2.nav", true))
+                    Button(p,20,168,280,32,"Dust II vs. one bot",0,0);
             }
         }
     }
     if (!page || keyboard) {
         if (!keyboard && game) Button(p,3,214,100,25,"Options",1,0);
         Button(p,109,214,103,25,keyboard ? "Hide keys" : "Keyboard",game,0);
+        if (!keyboard) Button(p,217,214,100,25,"Backlight",game,0);
     }
     dirty=0;
 }
@@ -283,9 +338,35 @@ static int Hit(int x,int y,int left,int top,int w,int h)
 int CZUI_PanelTouch(int x, int y)
 {
     if (loading[0]) return 0;
+    if (page == PAGE_QUIT) {
+        if (Hit(x,y,12,51,296,42)) Cbuf_AddText("endgame;wait;menu_main\n");
+        else if (Hit(x,y,12,105,296,42)) Cbuf_AddText("quit\n");
+        else if (!Hit(x,y,12,159,296,42)) return 1;
+        page = PAGE_MAIN;
+        dirty = 1;
+        return 1;
+    }
     if (!page) {
+        if (Hit(x,y,217,214,100,25)) { Blank(); return 1; }
+        if (gameplay && buyMenu && Hit(x,y,213,2,103,21)) {
+            Cbuf_AddText("slot10;autobuy\n");
+            CZUI_ClearMenu();
+            return 1;
+        }
+        if (gameplay && !menuSlots && Hit(x,y,216,2,100,38)) {
+            page = PAGE_QUIT;
+            dirty = 1;
+            return 1;
+        }
+        if (!gameplay && Hit(x,y,20,168,280,32) &&
+            FS_FileExists("maps/de_dust2.nav", true)) {
+            Cbuf_AddText("endgame;menu_connectionprogress localserver;wait;wait;wait;"
+                "deathmatch 1;coop 0;sv_lan 1;maxplayers 2;set cz_bot_match 1;"
+                "latch;map de_dust2\n");
+            return 1;
+        }
         if (!gameplay && Hit(x,y,20,85,280,38)) { Cbuf_AddText("menu_creategame\n"); return 1; }
-        if ((!gameplay && Hit(x,y,20,130,280,38)) || (gameplay && Hit(x,y,3,214,100,25))) {
+        if ((!gameplay && Hit(x,y,20,130,280,33)) || (gameplay && Hit(x,y,3,214,100,25))) {
             page=PAGE_DISPLAY; dirty=1; return 1;
         }
         return 0;
@@ -314,8 +395,8 @@ void CZUI_Touch(int x, int y)
     if (!gameplay || !menuSlots || x < 0 || x >= 320 || y < 28 || y >= 208) return;
     int row = (y - 28) / 36;
     if ((y - 28) % 36 >= 32 || x % 160 < 4 || x % 160 >= 156) return;
-    int index = row * 2 + x / 160;
-    if (!(menuSlots & (1 << index))) return;
+    int index = MenuSlotAt(row * 2 + x / 160);
+    if (index < 0 || !(menuSlots & (1 << index))) return;
     char command[24];
     snprintf(command, sizeof(command), "slot%d\n", index + 1);
     Cbuf_AddText(command);

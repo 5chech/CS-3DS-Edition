@@ -17,11 +17,11 @@ typedef struct {
 static const struct { const char *label; int key; } actions[] = {
     {"Confirm", K_ENTER}, {"Jump", K_SPACE}, {"Use", 'e'}, {"Light", 'f'},
     {"Fire", K_MOUSE1}, {"Crouch", K_CTRL}, {"Previous", K_MWHEELUP},
-    {"Next", K_MWHEELDOWN}, {"Reload", 'r'}, {"Secondary", K_MOUSE2}
+    {"Next", K_MWHEELDOWN}, {"Reload", 'r'}, {"Secondary", K_MOUSE2}, {"Buy", 'b'}
 };
 static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
-    {"A", "cz_key_a", 10, 0}, {"B", "cz_key_b", 11, 1},
-    {"X", "cz_key_x", 12, 3}, {"Y", "cz_key_y", 13, 2},
+    {"A", "cz_key_a", 10, 2}, {"B", "cz_key_b", 11, 10},
+    {"X", "cz_key_x", 12, 1}, {"Y", "cz_key_y", 13, 8},
     {"L", "cz_key_l", 6, 5}, {"R", "cz_key_r", 7, 4},
     {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},
     {"Up", "cz_key_up", 2, 8}, {"Down", "cz_key_down", 4, 9}

@@ -78,13 +78,13 @@ frame(new_up=1<<1,mode=2)
 frame(1<<0,mode=2)
 frame(new_up=1<<0,mode=2)
 assert events==[(27,1),(27,0),(13,1),(13,0)]
-for i in range(4):
+for i,x in enumerate([40,155]):
     events.clear()
-    frame(1<<20,coords=(40+80*i,20))
-    frame(new_up=1<<20,coords=(40+80*i,20))
+    frame(1<<20,coords=(x,20))
+    frame(new_up=1<<20,coords=(x,20))
     assert events==[(223+i,1),(223+i,0)],events
 # New shoulder mappings in gameplay.
-for mask,key in [(1<<9,133),(1<<14,240),(1<<15,239)]:
+for mask,key in [(1<<9,133),(1<<14,240),(1<<15,239),(1<<0,101),(1<<1,98),(1<<10,32),(1<<11,114),(1<<8,241)]:
     events.clear()
     frame(mask)
     frame(new_up=mask)
@@ -94,4 +94,4 @@ events.clear()
 frame(1<<20,mode=2,coords=(40,20))
 frame(new_up=1<<20,mode=2,coords=(40,20))
 assert events==[]
-print("PASS: menu arrows, cancel/confirm, key release after state changes and all four touch buttons")
+print("PASS: menu arrows, cancel/confirm, key release after state changes and the two team touch buttons")

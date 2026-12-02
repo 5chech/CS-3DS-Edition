@@ -46,12 +46,17 @@ put(sym["czcs_client_gEngfuncs"] + server_cmd, stub)
 arm["hook_at"](stub, lambda: events.append(arm["string"](arm["r"](0))))
 next_cmd = next(n for n in sym if n.endswith("18UserCmd_NextWeaponEv"))
 prev_cmd = next(n for n in sym if n.endswith("18UserCmd_PrevWeaponEv"))
+preview = sym["_ZL14czCyclePreview"]
 for origin, cmd, target in [(0,next_cmd,1),(0,prev_cmd,2),(2,next_cmd,0),(2,prev_cmd,1)]:
+    put(preview, 0)
     put(ammo+current, weapons[origin])
     call(cmd, ammo)
     assert events[-1] == names[target]
-    assert get(sym["czcs_client_g_weaponselect"]) == 10+target
+    assert get(sym["czcs_client_g_weaponselect"]) == 0
+    assert get(preview) == weapons[target]
     assert get(sym["czcs_client_gpActiveSel"]) == 0
+call(prev_cmd, ammo)  # Cycle again before the server reports the first switch.
+assert events[-1] == names[0] and get(preview) == weapons[0]
 count = len(events)
 put(cv+cvalue,0)
 call(next_cmd,ammo)
@@ -75,12 +80,12 @@ assert abs(float(cvstring("cz_radar_size")) - .525) < 1e-5
 assert abs(float(cvstring("hud_scale")) - .600) < 1e-5
 call("CZCS_ToggleProfile")
 call("CZCS_NextAction",0)
-assert arm["string"](call("CZCS_ActionLabel",0)) == "Jump"
-assert call("CZCS_GameKey",10,13) == 32
+assert arm["string"](call("CZCS_ActionLabel",0)) == "Light"
+assert call("CZCS_GameKey",10,13) == 102
 call("CZCS_ToggleProfile")
 assert call("CZCS_GameKey",10,13) == 13
 call("CZCS_ToggleProfile")
-assert call("CZCS_GameKey",10,13) == 32
+assert call("CZCS_GameKey",10,13) == 102
 call("CZCS_ApplyDefaults")
 assert float(cvstring("cl_showfps")) == 0
 

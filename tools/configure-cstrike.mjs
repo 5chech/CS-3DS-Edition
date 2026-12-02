@@ -17,7 +17,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-noip","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0014');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0015');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -303,7 +303,7 @@ let menuCode=fs.readFileSync(menuFile,'utf8').replaceAll('\r\n','\n');
 if(!menuCode.includes('CZUI_SetMenu(m_bitsValidSlots')){
  const start=menuCode.indexOf("int CHudMenu :: Draw( float flTime )"),end=menuCode.indexOf('// selects an item from the menu',start);
  if(start<0||end<0)throw Error('Missing HUD menu draw context');
- menuCode=menuCode.slice(0,start)+"int CHudMenu :: Draw( float flTime )\n{\n\tif(m_flShutoffTime > 0 && m_flShutoffTime <= gHUD.m_flTime)\n\t{\n\t\tm_fMenuDisplayed = 0;\n\t\tm_iFlags &= ~HUD_DRAW;\n\t\treturn 1;\n\t}\n\tCZUI_SetMenu(m_bitsValidSlots, g_szMenuString);\n\treturn 1;\n}\n\n"+menuCode.slice(end);
+ menuCode=menuCode.slice(0,start)+"int CHudMenu :: Draw( float flTime )\n{\n\tif(m_flShutoffTime > 0 && m_flShutoffTime <= gHUD.m_flTime)\n\t{\n\t\tm_fMenuDisplayed = 0;\n\t\tm_iFlags &= ~HUD_DRAW;\n\t\treturn 1;\n\t}\n\tCZUI_SetMenu(m_bitsValidSlots, g_szMenuString, !strcmp(g_szPrelocalisedMenuString, \"#Buy\"));\n\treturn 1;\n}\n\n"+menuCode.slice(end);
  menuCode=menuCode.replace(/^([\t ]*)m_fMenuDisplayed = 0;/gm, '$&\n$1CZUI_ClearMenu();');
  fs.writeFileSync(menuFile,menuCode);
 }
@@ -381,7 +381,7 @@ edit(create, 'nat.bChecked = true;', 'nat.bChecked = false;\n\tnat.SetGrayed(tru
 edit(create, 'int idx = EngFuncs::RandomLong( 1, menu->mapsListModel.GetRows() );', 'int idx = EngFuncs::RandomLong( 1, menu->mapsListModel.GetRows() - 1 );');
 
 edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','maxClients.LinkCvar( "maxplayers" );','maxClients.LinkCvar( "maxplayers" );\n\tmaxClients.SetGrayed(true);');
-edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','menu->maxClients.WriteCvar();','menu->maxClients.WriteCvar();\n\tEngFuncs::CvarSetValue("maxplayers", 2);\n\tEngFuncs::CvarSetValue("coop", 0);\n\tEngFuncs::CvarSetValue("sv_lan", 1);');
+edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','menu->maxClients.WriteCvar();','menu->maxClients.WriteCvar();\n\tEngFuncs::CvarSetValue("maxplayers", 2);\n\tEngFuncs::CvarSetValue("coop", 0);\n\tEngFuncs::CvarSetValue("bot_quota", 0);\n\tEngFuncs::CvarSetValue("sv_lan", 1);');
 edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','atoi( menu->maxClients.GetBuffer() ), cmd2','2, cmd2');
 
 edit(multi, 'L( "LAN game" ), L( "Set up the game on the local area network" ), PC_LAN_GAME, UI_CreateGame_Menu', 'L( "GameUI_GameMenu_CreateServer" ), L( "Choose an offline map" ), PC_CREATE_GAME, UI_CreateGame_Menu');
@@ -389,6 +389,11 @@ edit(multi, 'L( "LAN game" ), L( "Set up the game on the local area network" ), 
 
 const input = 'Xash3DS/engine/platform/ctr/in_ctr.c';
 edit(input, '#include "client.h"', '#include "client.h"\n#include "platform/ctr/cz_controls.h"');
+edit(input, "{ KEY_Y, 'e' }", "{ KEY_Y, 'r' }");
+edit(input, "{ KEY_X, 'f' }", "{ KEY_X, K_SPACE }");
+edit(input, "{ KEY_B, K_SPACE }", "{ KEY_B, 'b' }");
+edit(input, 'button_pressed = K_AUX17 + (touch.px / 80);', 'if (touch.px >= 4 && touch.px < 104) button_pressed = K_AUX17;\n\t\t\telse if (touch.px >= 110 && touch.px < 210) button_pressed = K_AUX18;');
+edit(input, 'UpdateAxes();\n\tUpdateButtons();', 'if (hidKeysDown() & ~KEY_TOUCH) CZUI_Wake();\n\tUpdateAxes();\n\tUpdateButtons();');
 edit(input, '{ KEY_L, K_MOUSE2 }', '{ KEY_L, K_CTRL }');
 edit(input, '{ KEY_ZL, K_CTRL }', '{ KEY_ZL, K_MWHEELUP }');
 edit(input, "{ KEY_ZR, 'r' }", '{ KEY_ZR, K_MWHEELDOWN }');
@@ -396,6 +401,7 @@ edit(input, 'case KEY_DLEFT: return K_LEFTARROW;', 'case KEY_DLEFT:\n\t\tcase KE
 edit(input, 'case KEY_DRIGHT: return K_RIGHTARROW;', 'case KEY_DRIGHT:\n\t\tcase KEY_R:\n\t\tcase KEY_ZR: return K_RIGHTARROW;');
 edit(input, 'return btnmap[index].key;\n}', `if (cls.key_dest == key_game)
 	{
+		if (btnmap[index].btn == KEY_A) return 'e';
 		if (btnmap[index].btn == KEY_DUP) return 'r';
 		if (btnmap[index].btn == KEY_DDOWN) return K_MOUSE2;
 	}
@@ -529,16 +535,25 @@ edit('Xash3DS/engine/client/cl_game.c','cls.num_client_entities = CL_UPDATE_BACK
     'cls.num_client_entities = CL_UPDATE_BACKUP * 64;\n\tCZDiag_Log("phase=local_history frames=%d bytes=%u", CL_UPDATE_BACKUP, (unsigned)(sizeof(entity_state_t) * cls.num_client_entities));');
 
 // The wheel paths select an inventory entry but upstream fastswitch only handles slot keys.
+edit(input, 'if(CZUI_Gameplay() && touch.py < 42 && touch.py > 1)', 'if(CZUI_Gameplay() && !keyboard_enabled && touch.py >= 2 && touch.py < 40 && touch.px < 210)');
+edit(input, 'menuTouch = !keyboard_enabled && CZUI_PanelTouch(touch.px, touch.py);', 'menuTouch = CZUI_Wake() || (!keyboard_enabled && CZUI_PanelTouch(touch.px, touch.py));');
 const ammoFile = path.join(root, 'csclient/cl_dll/hud/ammo.cpp');
-let ammoCode = fs.readFileSync(ammoFile, 'utf8').replaceAll('\r\n','\n');
+edit('csclient/cl_dll/hud/ammo.cpp', 'WEAPON *gpLastSel;', 'static WEAPON *czCyclePreview;\nstatic float czCycleUntil;\nWEAPON *gpLastSel;');
+edit('csclient/cl_dll/hud/ammo.cpp', 'void CHudAmmo::Reset(void)\n{', 'void CHudAmmo::Reset(void)\n{\n\tczCyclePreview = NULL;');
+edit('csclient/cl_dll/hud/ammo.cpp', '\tDrawWList(flTime);', '\tWEAPON *pending = gpActiveSel;\n\tif (!pending && flTime < czCycleUntil && czCyclePreview && !gHUD.m_fPlayerDead)\n\t\tgpActiveSel = czCyclePreview;\n\tDrawWList(flTime);\n\tgpActiveSel = pending;');
+let ammoCode = fs.readFileSync(ammoFile,'utf8').replaceAll('\r\n','\n');
 const oldSelect = '\t\t\t\t\tgpActiveSel = wsp;\n\t\t\t\t\treturn;';
 const equip = '\t\t\t\t\tif (m_pHud_FastSwitch && m_pHud_FastSwitch->value) {\n' +
-    '\t\t\t\t\t\tServerCmd(wsp->szName);\n\t\t\t\t\t\tg_weaponselect = wsp->iId;\n' +
+    '\t\t\t\t\t\tServerCmd(wsp->szName);\n\t\t\t\t\t\tczCyclePreview = wsp;\n\t\t\t\t\t\tczCycleUntil = gHUD.m_flTime + 1.25f;\n' +
     '\t\t\t\t\t\tgpLastSel = wsp;\n\t\t\t\t\t\tgpActiveSel = NULL;\n' +
     '\t\t\t\t\t} else gpActiveSel = wsp;\n\t\t\t\t\treturn;';
 if (!ammoCode.includes(equip)) {
     if (ammoCode.split(oldSelect).length !== 3) throw Error('Unexpected weapon cycle paths');
-    fs.writeFileSync(ammoFile, ammoCode.replaceAll(oldSelect, equip));
+    const anchor = 'gpActiveSel = m_pWeapon;';
+    const next = ammoCode.indexOf('void CHudAmmo::UserCmd_NextWeapon(void)');
+    const end = ammoCode.indexOf('void CHudAmmo::UserCmd_Autobuy()', next);
+    const cycle = ammoCode.slice(next,end).replaceAll(anchor, 'gpActiveSel = (m_pHud_FastSwitch && m_pHud_FastSwitch->value && czCyclePreview && gHUD.m_flTime < czCycleUntil) ? czCyclePreview : m_pWeapon;');
+    fs.writeFileSync(ammoFile, (ammoCode.slice(0,next)+cycle+ammoCode.slice(end)).replaceAll(oldSelect, equip));
 }
 
 edit(radar, 'if( cl_radartype->value )', 'czRadarPhysical = CZCS_RadarScale() * (7.0f / 6.0f);\n\tczRadarRatio = czRadarPhysical / (gHUD.m_flScale > 0.0f ? gHUD.m_flScale : 1.0f);\n\tif( cl_radartype->value )');
@@ -691,3 +706,30 @@ edit("Xash3DS/engine/client/gl_image.c", "Q_memset( r_textures, 0, sizeof( r_tex
 	scaledCapacity = 0;
 	Q_memset( r_textures, 0, sizeof( r_textures ));
 	r_numTextures = 0;`);
+
+edit('Xash3DS/engine/common/host.c', 'void EXPORT Host_Shutdown( void )\n{', 'void EXPORT Host_Shutdown( void )\n{\n\tCZUI_Wake();');
+
+const botManager = 'regamelite/dlls/bot/cs_bot_manager.cpp';
+edit(botManager, 'void CCSBotManager::ServerActivate()\n{', `void CCSBotManager::ServerActivate()
+{
+	if (CVAR_GET_FLOAT("cz_bot_match") == 1) {
+		CVAR_SET_FLOAT("cz_bot_match", 0);
+		CVAR_SET_FLOAT("bot_quota", 1);
+		CVAR_SET_FLOAT("bot_auto_vacate", 0);
+		CVAR_SET_FLOAT("bot_difficulty", 0);
+		CVAR_SET_STRING("bot_join_team", "any");
+		CVAR_SET_STRING("bot_chatter", "off");
+	}`);
+edit(botManager, '\tValidateMapData();\n\tRestartRound();',
+    '\tif (cv_bot_quota.value > 0) ValidateMapData();\n\tRestartRound();');
+edit(botManager, 'bool CCSBotManager::AddBot(const BotProfile *profile, BotProfileTeamType team)\n{\n\tif (!g_bEnableCSBot)\n\t\treturn false;',
+    'bool CCSBotManager::AddBot(const BotProfile *profile, BotProfileTeamType team)\n{\n\tif (!g_bEnableCSBot)\n\t\treturn false;\n\n\tTheCSBots()->ValidateMapData();\n\tif (!TheNavAreaList.Count()) {\n\t\tCVAR_SET_FLOAT("bot_quota", 0);\n\t\tCONSOLE_ECHO("Bot unavailable: this map needs matching navigation data.\\n");\n\t\treturn false;\n\t}');
+edit(botManager, 'CONSOLE_ECHO("Navigation map loaded.\\n");',
+    'CONSOLE_ECHO("Navigation map loaded.\\n");\n\tCZDiag_Log("phase=bot_navigation areas=%d", TheNavAreaList.Count());');
+edit(botManager, '\t\tHandleMenu_ChooseAppearance(pBot, skin);',
+    '\t\tHandleMenu_ChooseAppearance(pBot, skin);\n\t\tCZDiag_Log("phase=bot_joined team=%d", (int)pBot->m_iTeam);');
+edit('regamelite/game_shared/bot/nav_file.cpp', "\t\tif (bspSize != saveBspSize)\n\t\t{\n\t\t\t// this nav file is out of date for this bsp file\n\t\t\tchar *msg = \"*** WARNING ***\\nThe AI navigation data is from a different version of this map.\\nThe CPU players will likely not perform well.\\n\";\n\t\t\tHintMessageToAllPlayers(msg);\n\t\t\tCONSOLE_ECHO(\"\\n-----------------\\n\");\n\t\t\tCONSOLE_ECHO(msg);\n\t\t\tCONSOLE_ECHO(\"-----------------\\n\\n\");\n\t\t}", '\t\tif (bspSize != saveBspSize) return NAV_INVALID_FILE;');
+edit('Xash3DS/engine/server/sv_game.c', '// only fakeclients allows\n\n\toldcl', '// only fakeclients allows\n\n\tstatic qboolean botMoved, botAttacked;\n\tif (!botMoved && (fmove || smove)) { botMoved = true; CZDiag_Log("phase=bot_move"); }\n\tif (!botAttacked && (buttons & 1)) { botAttacked = true; CZDiag_Log("phase=bot_attack"); }\n\n\toldcl');
+
+edit("regamelite/game_shared/bot/nav_file.cpp","Q_sprintf(bspFilename, \"maps\\\\%s.bsp\", STRING(gpGlobals->mapname));","Q_sprintf(bspFilename, \"maps/%s.bsp\", STRING(gpGlobals->mapname));");
+edit("regamelite/game_shared/bot/nav_file.cpp","Q_sprintf(filename, \"maps\\\\%s.nav\", STRING(gpGlobals->mapname));","Q_sprintf(filename, \"maps/%s.nav\", STRING(gpGlobals->mapname));");

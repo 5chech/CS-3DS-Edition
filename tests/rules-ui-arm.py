@@ -120,6 +120,12 @@ def save(name):
     image.save(folder/name)
 hook("gfxGetFramebuffer",lambda:fb)
 hook("gfxFlushBuffers",lambda:0)
+hook("FS_FileExists",lambda:0)
+backlight=[]
+hook("gspLcdInit",lambda:0)
+hook("gspLcdExit",lambda:0)
+hook("GSPLCD_PowerOffBacklight",lambda:backlight.append(("off",r(0))))
+hook("GSPLCD_PowerOnBacklight",lambda:backlight.append(("on",r(0))))
 call("CZUI_Loading",text("Loading map de_dust2"))
 assert call("CZUI_Gameplay")==0
 draw()
@@ -136,7 +142,7 @@ save("bottom-controls.png")
 assert call("CZUI_PanelTouch",250,225)==1
 draw()
 
-call("CZUI_SetMenu",1,text("1. Hidden"))
+call("CZUI_SetMenu",1,text("1. Hidden"),0)
 assert call("CZUI_HasMenu")==0
 call("CZUI_Touch",50,45)
 assert commands==[]
@@ -144,27 +150,43 @@ call("CZUI_SetContext",1)
 call("CZUI_ClearMenu")
 draw()
 save("bottom-main.png")
+assert call("CZUI_PanelTouch",250,220)==1
+draw()
+assert not any(cpu.mem_read(fb,320*240*2))
+assert call("CZUI_Wake")==1 and backlight==[("off",2),("on",2)]
+assert call("CZUI_PanelTouch",275,20)==1 and not commands
+draw()
+save("bottom-quit.png")
+assert call("CZUI_PanelTouch",100,175)==1 and not commands
+assert call("CZUI_PanelTouch",275,20)==1
+assert call("CZUI_PanelTouch",100,60)==1 and commands.pop()=="endgame;wait;menu_main\n"
+call("CZUI_SetMenu",19,text("Choose team\n1. Terrorist\n2. CT\n5. Auto select"),0)
+draw()
+call("CZUI_Touch",50,80)
+assert commands.pop()=="slot5\n"
 menu="\\yBuy equipment\n\n\\w1. Pistols\n2. Shotguns\n3. SMG\n4. Rifles\n5. Machine gun\n6. Primary ammo\n7. Secondary ammo\n8. Equipment\n9. Unavailable\n0. Exit"
-call("CZUI_SetMenu",1023,text(menu))
+call("CZUI_SetMenu",1023,text(menu),0)
 assert call("CZUI_HasMenu")==1
 draw()
 save("bottom-buy.png")
+call("CZUI_SetMenu",767,text(menu),1)
+assert call("CZUI_PanelTouch",270,12)==1 and commands.pop()=="slot10;autobuy\n"
 titles=Path("Half-Life/cstrike/titles.txt").read_text()
 equipment=re.search(r"(?m)^CT_BuyItem\s*\{([^}]+)\}",titles)[1]
-call("CZUI_SetMenu",1023,text(equipment))
+call("CZUI_SetMenu",1023,text(equipment),0)
 draw()
 save("bottom-equipment.png")
 assert call("CZUI_Dirty")==0
-call("CZUI_SetMenu",1023,text(equipment))
+call("CZUI_SetMenu",1023,text(equipment),0)
 assert call("CZUI_Dirty")==0
 call("CZUI_Touch",50,45)
 assert commands==["slot1\n"] and call("CZUI_HasMenu")==0
-call("CZUI_SetMenu",512,text(menu))
+call("CZUI_SetMenu",512,text(menu),0)
 call("CZUI_Touch",50,45) # disabled first option
 assert commands==["slot1\n"]
 call("CZUI_Touch",200,189)
 assert commands==["slot1\n","slot10\n"] and call("CZUI_HasMenu")==0
-call("CZUI_SetMenu",1,text("x"*2000))
+call("CZUI_SetMenu",1,text("x"*2000),0)
 draw()
 cpu.mem_write(fb,b"\xbe"* (320*240*2))
 draw(1)

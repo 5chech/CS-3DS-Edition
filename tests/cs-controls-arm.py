@@ -75,9 +75,10 @@ call("Key_Init")
 for key,command in [(223,"map c1a0"),(224,"map t0a0"),(225,"toggleconsole"),(226,"quit")]:
     call("Key_SetBinding",key,text(command))
 call("CZCS_ApplyDefaults")
-expected=["jointeam 2","jointeam 1","buy","quit"]
-for key,command in zip(range(223,227),expected):
+expected=["jointeam 2","jointeam 1","buy"]
+for key,command in zip([223,224,ord("b")],expected):
     assert string(call("Key_GetBinding",key))==command
+assert call("Key_GetBinding",225)==0 and call("Key_GetBinding",226)==0
 # The compiled function must derive bindings from the same native preset file.
 assert "map c1a0" not in expected and "map t0a0" not in expected
 
@@ -99,9 +100,9 @@ def forward():
 hook("Cmd_ForwardToServer",forward)
 hook_at(quit_stub,lambda:commands.append(["quit"]))
 call("Cmd_AddCommand",text("quit"),quit_stub,text("test quit"))
-for key in range(223,227):
+for key in [223,224,225,226,ord("b")]:
     call("Key_Event",key,1)
     call("Key_Event",key,0)
     call("Cbuf_Execute")
-assert commands==[["jointeam","2"],["jointeam","1"],["buy"],["quit"]],commands
-print("PASS: inherited Half-Life keys replaced; real parser and key events deliver CT/T join, buy and quit")
+assert commands==[["jointeam","2"],["jointeam","1"],["buy"]],commands
+print("PASS: inherited Half-Life keys replaced; real parser and key events deliver CT/T join and physical buy; inherited gestures cleared")

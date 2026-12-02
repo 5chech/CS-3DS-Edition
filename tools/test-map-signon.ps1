@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Report,
     [switch]$ExerciseMatch,
     [switch]$TraceSpawns,
+    [switch]$ExerciseBot,
     [string]$ThenMap,
     [switch]$RecreateServer,
     [int]$TimeoutSeconds = 100
@@ -13,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 if ($ThenMap -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or $ThenMap -notmatch '^[a-z0-9_]+$')) {
     throw 'A two-map session needs one starting map, -ExerciseMatch, and a valid second map.'
 }
+if ($ExerciseBot -and (!$ExerciseMatch -or $ThenMap -or $Maps.Count -ne 1 -or $Maps[0] -ne 'de_dust2')) { throw 'The bot pilot requires a single Dust II match.' }
 if ($RecreateServer -and !$ThenMap) { throw "RecreateServer requires ThenMap." }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = (Resolve-Path (Join-Path $project 'build')).Path + '\'
@@ -49,6 +51,12 @@ try {
             }
             $scriptLines += 'alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;cz_settle;cz_settle;cz_settle;+attack;cz_pause;-attack;cz_settle;cz_finish"'
         }
+        if ($ExerciseBot) {
+            $scriptLines += 'set cz_bot_match 1'
+            $scriptLines += 'alias cz_patrol "cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle"'
+            $botMatch = 'alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;+attack;cz_pause;-attack;+forward;cz_patrol;-forward;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_finish"'
+            $scriptLines += $botMatch
+        }
         $scriptLines += "map $map"
         [IO.File]::WriteAllLines($cfg,$scriptLines)
         $priorLogs = @(Get-ChildItem -LiteralPath $sd -Filter 'engine-*-console.log' | ForEach-Object Name)
@@ -59,6 +67,7 @@ try {
         $why = ''
         $audio = $false
         $fired = $false
+        $botFired = $false
         try {
             $targetMap = if ($ThenMap) { $ThenMap } else { $map }
             while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
@@ -80,11 +89,18 @@ try {
                         $status = 'class_selected'
                         $phases = Get-Content -LiteralPath $phasePath -Raw
                         $sessions = @($phases -split 'phase=map_begin map=' | Select-Object -Skip 1)
+                        $botFired = $phases -match 'phase=bot_attack'
                         $audio = $phases -match 'phase=audio_(test_mixer|init result=0x00000000)'
                         $fired = $sessions.Count -gt 0 -and @($sessions | Where-Object { $_ -notmatch 'phase=weapon_timing event=events/[^ ]+' }).Count -eq 0
                         if ($audio -and $sessions.Count -eq $(if ($ThenMap) { 2 } else { 1 }) -and
                             @($sessions | Where-Object { $_ -notmatch 'phase=active_weapon .*clip=[1-9]' -or $_ -notmatch 'phase=class_begin slot=1 team=2' }).Count -eq 0) {
                             $status = 'armed'
+                            if ($ExerciseBot) {
+                                $status = 'bot_incomplete'
+                                if ($phases -match 'phase=bot_navigation areas=[1-9]' -and
+                                    $phases -match 'phase=bot_joined team=1' -and
+                                    $phases -match 'phase=bot_move') { $status = 'bot_moving' }
+                            }
                         }
                         break
                     }
@@ -103,9 +119,9 @@ try {
                 Copy-Item -LiteralPath $emuLog -Destination ($reportPath + '.' + $map + '.emulator.log')
             }
         }
-        $entry = [ordered]@{map=$map;then=$ThenMap;recreate=[bool]$RecreateServer;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
+        $entry = [ordered]@{map=$map;then=$ThenMap;recreate=[bool]$RecreateServer;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;botAttack=$botFired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
         $entry | ConvertTo-Json -Compress | Add-Content -LiteralPath $reportPath
-        $expected = if ($ExerciseMatch) { 'armed' } else { 'signon' }
+        $expected = if ($ExerciseBot) { 'bot_moving' } elseif ($ExerciseMatch) { 'armed' } else { 'signon' }
         if ($status -ne $expected) { $failedMaps += "$map ($status)" }
         Write-Output "$map $status ($($entry.seconds)s)"
     }
