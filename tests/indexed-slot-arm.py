@@ -71,6 +71,9 @@ linear_releases = []
 allow_slot = True
 def reserve(size):
     linear_calls.append(size)
+    if size > 1048704:
+        assert model_bytes < size < model_bytes + 128
+        return model_source if allow_model else 0
     assert 1048576 < size < 1048704
     return linear if allow_slot else 0
 hook("malloc", malloc)
@@ -150,3 +153,62 @@ assert convert("p_mac10.mdl", (192,199)) > linear+1048704
 call("Image_Shutdown")
 assert not live and linear_releases == [linear]
 print("PASS: device-sized and 1 MiB RGBA pixels, nested lifetime, slot reuse, oversize, pool clear, shutdown and linear allocation refusal")
+
+# A large model input can occupy linear RAM only while GPU headroom permits.
+# Nested inputs and a fragmented linear allocator still use the ordinary pool.
+model_source = base + 0x2000000
+model_bytes = 1048576 + 4096
+cpu.mem_map(model_source, 0x200000)
+model_headroom = model_bytes + 3 * 1048576
+allow_model = True
+hook("linearSpaceFree", lambda _: model_headroom)
+pool = call("_Mem_AllocPool", base, base, 1)
+def model_input():
+    return call("CZMem_AllocModelInput", pool, model_bytes, base, 1)
+outer = model_input()
+assert model_source < outer < model_source + 128
+inner = model_input()
+assert not model_source < inner < model_source + 0x200000
+release(inner)
+release(outer)
+assert linear_releases[-1] == model_source
+model_headroom = model_bytes + 1048576
+fallback = model_input()
+assert not model_source < fallback < model_source + 0x200000
+release(fallback)
+model_headroom += 2 * 1048576
+allow_model = False
+fallback = model_input()
+assert not model_source < fallback < model_source + 0x200000
+release(fallback)
+allow_model = True
+assert model_input() == outer
+call("_Mem_EmptyPool", pool, base, 1)
+assert linear_releases.count(model_source) == 2
+put(pool_field, pool)
+call("Image_Shutdown")
+assert not live
+print("PASS: large temporary studio input, GPU reserve, nested fallback, failed linear allocation and pool cleanup")
+
+# Renderer scratch must retain its larger backing block for smaller uploads,
+# and every call must write the complete requested rectangle.
+from unicorn.arm_const import UC_ARM_REG_C1_C0_2, UC_ARM_REG_FPEXC
+cpu.reg_write(UC_ARM_REG_C1_C0_2, 0xf00000)
+cpu.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
+pool = call("_Mem_AllocPool", base, base, 1)
+put(symbols["r_temppool"], pool)
+def scale(side, color):
+    cpu.mem_write(pixels, bytes(color) * 4)
+    put(stack, side)  # fifth AAPCS argument, output height
+    put(stack + 4, 0)
+    addr = call("GL_ResampleTexture", pixels, 2, 2, side)
+    assert bytes(cpu.mem_read(addr, side * side * 4)) == bytes(color) * (side * side)
+    return addr
+large = scale(128, (17, 73, 219, 255))
+assert scale(64, (220, 11, 48, 255)) == large
+larger = scale(256, (24, 79, 120, 255))
+assert scale(128, (1, 2, 3, 4)) == larger
+put(pool_field, pool)
+call("Image_Shutdown")
+assert not live
+print("PASS: renderer scratch grows on demand and reuses its storage with correct output pixels")

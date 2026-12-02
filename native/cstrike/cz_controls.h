@@ -2,4 +2,17 @@
 #define CZ_CONTROLS_H
 void CZCS_AdjustHUD(int steps);
 void CZCS_ApplyDefaults(void);
+#define CZCS_BUTTON_COUNT 10
+void CZCS_RegisterSettings(void);
+float CZCS_RadarScale(void);
+float CZCS_HUDSize(void);
+int CZCS_ShowFPS(void);
+int CZCS_Custom(void);
+void CZCS_ToggleProfile(void);
+void CZCS_ToggleFPS(void);
+void CZCS_SetSize(int radar, int steps);
+int CZCS_GameKey(int index, int standard);
+const char *CZCS_ButtonLabel(int row);
+const char *CZCS_ActionLabel(int row);
+void CZCS_NextAction(int row);
 #endif

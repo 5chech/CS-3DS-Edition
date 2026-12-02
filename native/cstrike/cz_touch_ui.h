@@ -12,6 +12,7 @@ void CZUI_ClearMenu(void);
 int CZUI_HasMenu(void);
 int CZUI_Dirty(void);
 void CZUI_Draw(uint16_t *pixels, int keyboard);
+int CZUI_PanelTouch(int x, int y);
 void CZUI_Touch(int x, int y);
 #ifdef __cplusplus
 }

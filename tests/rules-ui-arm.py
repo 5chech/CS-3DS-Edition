@@ -127,6 +127,15 @@ save("bottom-loading.png")
 call("CZUI_SetContext",0)
 draw()
 save("bottom-menu.png")
+assert call("CZUI_PanelTouch",100,146)==1
+draw()
+save("bottom-settings.png")
+assert call("CZUI_PanelTouch",112,39)==1
+draw()
+save("bottom-controls.png")
+assert call("CZUI_PanelTouch",250,225)==1
+draw()
+
 call("CZUI_SetMenu",1,text("1. Hidden"))
 assert call("CZUI_HasMenu")==0
 call("CZUI_Touch",50,45)

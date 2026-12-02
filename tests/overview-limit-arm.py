@@ -32,3 +32,35 @@ assert bytes(cpu.mem_read(result,16))==bytes([1,2,3,255])*4
 call("Image_Shutdown")
 assert not arm["live"]
 print("PASS: oversized overview rejected before allocating; normal BMP pixels and pool cleanup preserved")
+
+# Exercise the actual HUD sprite loader and count whole-file requests at its VFS boundary.
+header = bytearray(26)
+opened, closed, full_reads = [], [], []
+name = arm["base"]
+arm["put"](arm["symbols"]["cl_sprite_nearest"], name + 0x20000)
+def read_header(handle):
+    assert handle == 17 and cpu.reg_read(arm["regs"][2]) == 26
+    cpu.mem_write(cpu.reg_read(arm["regs"][1]), bytes(header))
+    cpu.reg_write(arm["regs"][1], 0)  # High word of the VFS off_t result.
+    return len(header)
+arm["hook"]("FS_Open", lambda _: opened.append(17) or 17)
+arm["hook"]("FS_Read", read_header)
+arm["hook"]("FS_Close", closed.append)
+arm["hook"]("FS_LoadFile", lambda _: full_reads.append(True) or 0)
+
+for width, height, map_sprite, expected_full in (
+    (1024, 768, 1, False), (1024, -768, 1, False), (512, 512, 1, True),
+    (2, -2147483648, 1, False), (1024, 768, 0, True)):
+    header[:] = b"BM" + bytes(12) + struct.pack("<Iii", 40, width, height)
+    opened.clear()
+    closed.clear()
+    full_reads.clear()
+    assert (call("pfnLoadMapSprite", name) if map_sprite else call("pfnSPR_LoadExt", name, 0)) == 0
+    assert bool(full_reads) == expected_full, (width, height, map_sprite, opened, closed, full_reads)
+    assert opened == closed == ([17] if map_sprite else [])
+
+header[:] = b"BM"
+full_reads.clear()
+assert call("pfnLoadMapSprite", name) == 0 and full_reads
+assert opened == closed
+print("PASS: map BMP header rejection precedes whole-file allocation, preserves normal HUD loads and closes short files")

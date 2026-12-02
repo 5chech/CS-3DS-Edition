@@ -1,0 +1,115 @@
+"""Exercise the linked CS inventory, archived handheld preferences, and sound handles."""
+import re
+import runpy
+import struct
+import subprocess
+from pathlib import Path
+
+arm = runpy.run_path(str(Path(__file__).with_name("cs-controls-arm.py")))
+cpu, sym = arm["cpu"], arm["symbols"]
+call, text, put, get = (arm[n] for n in ("call", "text", "put", "get"))
+
+def layout(expressions):
+    args = [arm["prefix"] + "gdb.exe", "-nx", "-batch", str(arm["elf"])]
+    for expr in expressions:
+        args += ["-ex", "p/x (unsigned)(" + expr + ")"]
+    result = subprocess.check_output(args, text=True)
+    fields = [int(v, 16) for v in re.findall(r"\$\d+ = (0x[0-9a-f]+)", result)]
+    assert len(fields) == len(expressions), result
+    return fields
+
+ammo, dead, hidden, current, fast, slot_table, stride, slot_id, slot_pos, weapon_id, cvalue, server_cmd, weapon_size = layout([
+    "&((CHud*)0)->m_Ammo", "&((CHud*)0)->m_fPlayerDead", "&((CHud*)0)->m_iHideHUDDisplay",
+    "&((CHudAmmo*)0)->m_pWeapon", "&((CHudAmmo*)0)->m_pHud_FastSwitch",
+    "&((WeaponsResource*)0)->rgSlots", "sizeof(((WeaponsResource*)0)->rgSlots[0])",
+    "&((WEAPON*)0)->iSlot", "&((WEAPON*)0)->iSlotPos", "&((WEAPON*)0)->iId",
+    "&((cvar_t*)0)->value", "&((cl_enginefunc_t*)0)->pfnServerCmd", "sizeof(WEAPON)"])
+hud = sym["czcs_client_gHUD"]
+ammo += hud
+table = sym["czcs_client_gWR"] + slot_table
+names = ["weapon_usp", "weapon_knife", "weapon_hegrenade"]
+weapons = []
+for i, name in enumerate(names):
+    ptr = arm["alloc"](weapon_size)
+    cpu.mem_write(ptr, name.encode() + b"\0")
+    put(ptr+slot_id, i)
+    put(ptr+slot_pos, 0)
+    put(ptr+weapon_id, 10+i)
+    put(table + i*stride, ptr)
+    weapons.append(ptr)
+cv = arm["alloc"](64)
+put(ammo+fast, cv)
+put(cv+cvalue, 0x3f800000)
+events = []
+stub = arm["base"] + 0xffd700
+put(sym["czcs_client_gEngfuncs"] + server_cmd, stub)
+arm["hook_at"](stub, lambda: events.append(arm["string"](arm["r"](0))))
+next_cmd = next(n for n in sym if n.endswith("18UserCmd_NextWeaponEv"))
+prev_cmd = next(n for n in sym if n.endswith("18UserCmd_PrevWeaponEv"))
+for origin, cmd, target in [(0,next_cmd,1),(0,prev_cmd,2),(2,next_cmd,0),(2,prev_cmd,1)]:
+    put(ammo+current, weapons[origin])
+    call(cmd, ammo)
+    assert events[-1] == names[target]
+    assert get(sym["czcs_client_g_weaponselect"]) == 10+target
+    assert get(sym["czcs_client_gpActiveSel"]) == 0
+count = len(events)
+put(cv+cvalue,0)
+call(next_cmd,ammo)
+assert len(events) == count and get(sym["czcs_client_gpActiveSel"]) == weapons[0]
+put(cv+cvalue,0x3f800000)
+put(hud+dead,1)
+call(next_cmd,ammo)
+assert len(events) == count
+
+call("Cvar_Init")
+call("CZCS_RegisterSettings")
+call("CZCS_ApplyDefaults")
+def cvstring(name):
+    return arm["string"](call("Cvar_VariableString",text(name)))
+assert abs(float(cvstring("hud_scale")) - 0.60) < 1e-5
+assert abs(float(cvstring("cz_radar_size")) - 0.50) < 1e-5
+call("CZCS_ToggleFPS")
+assert call("CZCS_ShowFPS") == 0 and float(cvstring("cl_showfps")) == 0
+call("CZCS_SetSize",1,1)
+assert abs(float(cvstring("cz_radar_size")) - .525) < 1e-5
+assert abs(float(cvstring("hud_scale")) - .600) < 1e-5
+call("CZCS_ToggleProfile")
+call("CZCS_NextAction",0)
+assert arm["string"](call("CZCS_ActionLabel",0)) == "Jump"
+assert call("CZCS_GameKey",10,13) == 32
+call("CZCS_ToggleProfile")
+assert call("CZCS_GameKey",10,13) == 13
+call("CZCS_ToggleProfile")
+assert call("CZCS_GameKey",10,13) == 32
+call("CZCS_ApplyDefaults")
+assert float(cvstring("cl_showfps")) == 0
+
+initialized, = layout(["&dma.initialized"])
+put(initialized,1)
+put(sym["s_registering"],1)
+sounds = [call("S_RegisterSound",text("test/s%d.wav" % i)) for i in range(70)]
+assert sounds == list(range(70))
+pointers = [call("S_GetSfxByHandle", i) for i in sounds]
+assert len(set(pointers)) == 70
+call(next(n for n in sym if n == "S_FreeSound" or n.startswith("S_FreeSound.part.")),pointers[12])
+assert call("S_RegisterSound",text("test/replacement.wav")) == 12
+assert call("S_GetSfxByHandle",12) == pointers[12]
+assert call("S_RegisterSound",text("test/s69.wav")) == 69
+assert call("S_GetSfxByHandle",70) == 0
+arm["hook"]("S_StopAllSounds",lambda:0)
+cache, = layout(["&((sfx_t*)0)->cache"])
+sample_buffers = [arm["alloc"](32), arm["alloc"](32)]
+for i in range(2):
+    put(pointers[i] + cache, sample_buffers[i])
+freed_samples = []
+arm["hook"]("FS_FreeSound", lambda: freed_samples.append(arm["r"](0)) or 0)
+call("S_ReleaseMapSamples")
+call("S_ReleaseMapSamples")
+assert freed_samples == sample_buffers
+assert all(get(pointers[i] + cache) == 0 for i in range(2))
+assert call("S_RegisterSound", text("test/s1.wav")) == 1
+assert call("S_GetSfxByHandle", 1) == pointers[1]
+call("S_FreeSounds")
+assert call("S_GetSfxByHandle",0) == 0
+assert call("S_RegisterSound",text("test/new.wav")) == 0
+print("PASS: immediate and preview wheel paths, wraparound, dead guard, preferences, custom mapping, sound handle reuse and teardown")

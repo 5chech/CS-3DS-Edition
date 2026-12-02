@@ -5,11 +5,90 @@
 #include "cz_controls.h"
 #include "cz_controls_defaults.h"
 
+
+typedef struct {
+    const char *button;
+    const char *variable;
+    int inputIndex;
+    int standard;
+    convar_t *setting;
+} ButtonBinding;
+
+static const struct { const char *label; int key; } actions[] = {
+    {"Confirm", K_ENTER}, {"Jump", K_SPACE}, {"Use", 'e'}, {"Light", 'f'},
+    {"Fire", K_MOUSE1}, {"Crouch", K_CTRL}, {"Previous", K_MWHEELUP},
+    {"Next", K_MWHEELDOWN}, {"Reload", 'r'}, {"Secondary", K_MOUSE2}
+};
+static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
+    {"A", "cz_key_a", 10, 0}, {"B", "cz_key_b", 11, 1},
+    {"X", "cz_key_x", 12, 3}, {"Y", "cz_key_y", 13, 2},
+    {"L", "cz_key_l", 6, 5}, {"R", "cz_key_r", 7, 4},
+    {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},
+    {"Up", "cz_key_up", 2, 8}, {"Down", "cz_key_down", 4, 9}
+};
+static convar_t *profile, *hudSize, *radarSize, *showFPS;
+
+static float Size(float value)
+{
+    return bound(0.30f, roundf(value * 40.0f) / 40.0f, 0.625f);
+}
+
+void CZCS_RegisterSettings(void)
+{
+    profile = Cvar_Get("cz_custom_controls", "0", CVAR_ARCHIVE, "Use handheld custom bindings");
+    hudSize = Cvar_Get("cz_hud_size", "0.600", CVAR_ARCHIVE, "Handheld HUD size");
+    radarSize = Cvar_Get("cz_radar_size", "0.500", CVAR_ARCHIVE, "Handheld radar size");
+    showFPS = Cvar_Get("cz_show_fps", "1", CVAR_ARCHIVE, "Handheld FPS overlay");
+    for (int i = 0; i < CZCS_BUTTON_COUNT; ++i) {
+        buttons[i].setting = Cvar_Get(buttons[i].variable, va("%d", buttons[i].standard),
+            CVAR_ARCHIVE, "Action in the custom handheld profile");
+    }
+}
+
+int CZCS_Custom(void) { return profile && profile->integer != 0; }
+int CZCS_ShowFPS(void) { return !showFPS || showFPS->integer != 0; }
+float CZCS_HUDSize(void) { return hudSize ? Size(hudSize->value) : 0.600f; }
+float CZCS_RadarScale(void) { return radarSize ? Size(radarSize->value) : 0.500f; }
+void CZCS_ToggleProfile(void) { Cvar_SetFloat("cz_custom_controls", !CZCS_Custom()); }
+void CZCS_ToggleFPS(void) {
+    Cvar_SetFloat("cz_show_fps", !CZCS_ShowFPS());
+    Cvar_SetFloat("cl_showfps", CZCS_ShowFPS());
+}
+void CZCS_SetSize(int radar, int steps)
+{
+    float value = Size((radar ? CZCS_RadarScale() : CZCS_HUDSize()) + steps * 0.025f);
+    Cvar_SetFloat(radar ? "cz_radar_size" : "cz_hud_size", value);
+    if (!radar) Cvar_SetFloat("hud_scale", value);
+}
+
+static int Action(int row)
+{
+    int choice = buttons[row].standard;
+    if (CZCS_Custom() && buttons[row].setting)
+        choice = buttons[row].setting->integer;
+    return choice >= 0 && choice < (int)(sizeof(actions) / sizeof(actions[0])) ? choice : buttons[row].standard;
+}
+const char *CZCS_ButtonLabel(int row) { return buttons[row].button; }
+const char *CZCS_ActionLabel(int row) { return actions[Action(row)].label; }
+void CZCS_NextAction(int row)
+{
+    if (row < 0 || row >= CZCS_BUTTON_COUNT || !CZCS_Custom()) return;
+    Cvar_SetFloat(buttons[row].variable, (Action(row) + 1) % (sizeof(actions) / sizeof(actions[0])));
+}
+int CZCS_GameKey(int index, int standard)
+{
+    if (CZCS_Custom())
+        for (int i = 0; i < CZCS_BUTTON_COUNT; ++i)
+            if (buttons[i].inputIndex == index) return actions[Action(i)].key;
+    return standard;
+}
+
 void CZCS_AdjustHUD(int steps)
 {
     if (cls.state != ca_active || cls.key_dest != key_game) return;
     float scale = bound(0.30f, roundf((Cvar_VariableValue("hud_scale") + steps * 0.025f) * 40.0f) / 40.0f, 0.625f);
     Cvar_SetFloat("hud_scale", scale);
+    if (hudSize) Cvar_SetFloat("cz_hud_size", scale);
     char message[64];
     Q_snprintf(message, sizeof(message), "HUD scale %.3f", scale);
     CL_CenterPrint(message, 0.45f);
@@ -21,6 +100,10 @@ void CZCS_ApplyDefaults(void)
     // Apply the CS diagnostic preset after inherited startup scripts finish.
     Cbuf_AddText(CZ_CS_DEFAULTS);
     Cbuf_Execute();
+    if (hudSize) {
+        Cvar_SetFloat("hud_scale", CZCS_HUDSize());
+        Cvar_SetFloat("cl_showfps", CZCS_ShowFPS());
+    }
     CZDiag_Log("phase=cs_controls_ready t1=%s t2=%s t3=%s t4=%s",
         Key_GetBinding(K_AUX17), Key_GetBinding(K_AUX18),
         Key_GetBinding(K_AUX19), Key_GetBinding(K_AUX20));

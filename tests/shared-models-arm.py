@@ -47,7 +47,9 @@ for index, (variant, target) in enumerate(pairs.items(), start=1):
     assert before == after, variant
     saved += cache_bytes
 names = [path_for(n) for n in ("leet", "gign", "terror", "sas", "vip", "militia")]
-names += ["models/player.mdl", "models/v_knife.mdl", "models/player/urban/extra.mdl"]
+assert (root / "models/player.mdl").read_bytes() == (root / path_for("gign")).read_bytes()
+assert call("Mod_FindName", text("models/player.mdl"), 1) == call("Mod_FindName", text(path_for("gign")), 1)
+names += [ "models/v_knife.mdl", "models/player/urban/extra.mdl"]
 handles = [call("Mod_FindName", text(path), 1) for path in names]
 assert len(set(handles)) == len(names)
 print(f"PASS: four same-team aliases, indexed lookup, distinct unaffected models, compatible stock model metadata; {saved} resident cache bytes avoided")

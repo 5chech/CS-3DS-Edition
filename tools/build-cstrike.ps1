@@ -25,7 +25,7 @@ try {
         $env:CZ_NODE=(Get-Command node).Source
         $env:CZ_NAMESPACE=(Join-Path $projectRoot 'tools/namespace-cstrike.mjs').Replace([char]92,[char]47)
         $env:CZ_BASELINE_SCRIPT=(Join-Path $projectRoot 'native/cstrike/build.sh') -replace '\\','/'
-        & 'C:\devkitPro\msys2\usr\bin\bash.exe' -lc 'bash "$CZ_BASELINE_SCRIPT"'
+        & 'C:\devkitPro\msys2\usr\bin\bash.exe' --login "$env:CZ_BASELINE_SCRIPT"
         if($LASTEXITCODE -ne 0){throw ('Baseline compilation failed; logs: '+(Join-Path $prepared 'logs'))}
     } finally {
         & subst.exe ($letter+':') /D

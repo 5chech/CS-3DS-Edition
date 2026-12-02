@@ -3,12 +3,23 @@
 #include <string.h>
 #include <stdio.h>
 #include "cz_touch_ui.h"
+#include "cz_controls.h"
 #include "cz3ds_diag.h"
 
-#define UI_BG RGB8_to_565(17, 25, 35)
-#define UI_BUTTON RGB8_to_565(36, 58, 77)
-#define UI_TEXT RGB8_to_565(235, 241, 245)
-#define UI_MUTED RGB8_to_565(120, 139, 151)
+#define STEAM RGB8_to_565(76,88,68)
+#define WELL RGB8_to_565(59,67,54)
+#define LIGHT RGB8_to_565(132,144,119)
+#define SHADE RGB8_to_565(38,45,34)
+#define PAPER RGB8_to_565(239,238,219)
+#define GOLD RGB8_to_565(226,192,91)
+#define INK RGB8_to_565(19,20,18)
+#define PANEL RGB8_to_565(34,33,27)
+#define BRASS RGB8_to_565(116,86,28)
+#define AMBER RGB8_to_565(255,185,45)
+#define DIM RGB8_to_565(147,145,124)
+
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS };
+static int page;
 
 static int dirty = 1;
 static int gameplay;
@@ -18,13 +29,14 @@ static int menuSlots;
 void CZUI_SetContext(int context)
 {
     int active = context == 1;
-    if (gameplay != active) { gameplay = active; dirty = 1; }
+    if (gameplay != active) { gameplay = active; page = PAGE_MAIN; dirty = 1; }
     if (context != 2 && loading[0]) { loading[0] = 0; dirty = 1; }
     if (!active) CZUI_ClearMenu();
 }
 int CZUI_Gameplay(void) { return gameplay; }
 void CZUI_Loading(const char *message)
 {
+    page = PAGE_MAIN;
     gameplay = 0;
     CZUI_ClearMenu();
     snprintf(loading, sizeof(loading), "%s", message ? message : "Loading map");
@@ -119,72 +131,182 @@ static void Rect(uint16_t *pixels, int x, int y, int width, int height, uint16_t
             pixels[col * 240 + 239 - row] = color;
 }
 
-static void Text(uint16_t *pixels, int x, int y, const char *text, uint16_t color)
+static void Frame(uint16_t *p, int x, int y, int w, int h, uint16_t face,
+                  uint16_t top, uint16_t bottom)
 {
-    const ConsoleFont *font = &consoleGetDefault()->font;
-    while (*text && x <= 312)
-    {
-        int ch = (unsigned char)*text++ - font->asciiOffset;
-        if (ch >= 0 && ch < font->numChars)
-            for (int row = 0; row < 8; row++)
-                for (int col = 0; col < 8; col++)
-                    if (font->gfx[ch * 8 + row] & (0x80 >> col))
-                        pixels[(x + col) * 240 + 239 - y - row] = color;
-        x += 8;
-    }
+    Rect(p, x, y, w, h, face);
+    Rect(p, x, y, w, 1, top);
+    Rect(p, x, y, 1, h, top);
+    Rect(p, x, y + h - 1, w, 1, bottom);
+    Rect(p, x + w - 1, y, 1, h, bottom);
 }
 
-void CZUI_Draw(uint16_t *pixels, int keyboard)
+// Proportional advance keeps stock menu titles and prices readable on 320 pixels.
+static int Label(uint16_t *p, int x, int y, int width, const char *s, uint16_t color)
 {
-    if (!keyboard) Rect(pixels, 0, 0, 320, 240, UI_BG);
-    if (!gameplay)
-    {
-        if (keyboard) Rect(pixels, 0, 0, 320, 42, UI_BG);
-        Text(pixels, 16, 16, loading[0] ? "Loading" : "Counter-Strike", UI_TEXT);
-        if (!keyboard)
-        {
-            Text(pixels, 8, 80, loading[0] ? loading : "Use the top-screen menu", UI_TEXT);
-            Text(pixels, 8, 112, loading[0] ? "Please wait..." : "A select   B back", UI_MUTED);
+    const ConsoleFont *font = &consoleGetDefault()->font;
+    int end = x + width;
+    while (*s) {
+        int code = (unsigned char)*s++ - font->asciiOffset;
+        if (code < 0 || code >= font->numChars) continue;
+        const uint8_t *glyph = font->gfx + code * 8;
+        int mask = 0;
+        for (int r = 0; r < 8; ++r) mask |= glyph[r];
+        if (!mask) { x += 4; continue; }
+        int left = 0, right = 7;
+        while (!(mask & (0x80 >> left))) ++left;
+        while (!(mask & (0x80 >> right))) --right;
+        if (x + right - left >= end) break;
+        for (int c = left; c <= right; ++c)
+            for (int r = 0; r < 8; ++r)
+                if (glyph[r] & (0x80 >> c)) p[(x + c - left) * 240 + 239 - y - r] = color;
+        x += right - left + 2;
+    }
+    return x;
+}
+
+static void Button(uint16_t *p, int x, int y, int w, int h, const char *s, int game, int selected)
+{
+    Frame(p, x,y,w,h, game ? PANEL : selected ? WELL : STEAM,
+        game ? BRASS : selected ? SHADE : LIGHT, game ? BRASS : selected ? LIGHT : SHADE);
+    Label(p, x+8, y+(h-8)/2, w-13, s, game ? AMBER : selected ? GOLD : PAPER);
+}
+
+static void Heading(uint16_t *p, const char *name, int game)
+{
+    Rect(p, 0,0,320,26, game ? INK : STEAM);
+    // Four sight ticks at native resolution, shared by the settings and match headers.
+    uint16_t line = game ? AMBER : GOLD;
+    Rect(p, 8,12,5,2,line); Rect(p, 17,12,5,2,line);
+    Rect(p, 14,6,2,5,line); Rect(p, 14,15,2,5,line);
+    Label(p, 28,9,282,name,game ? AMBER : PAPER);
+    Rect(p, 0,25,320,1,game ? BRASS : SHADE);
+}
+
+static void DrawSettings(uint16_t *p)
+{
+    char text[50];
+    Heading(p, "Handheld options", 0);
+    Button(p,8,30,83,22,"Display",0,page==PAGE_DISPLAY);
+    Button(p,92,30,96,22,"Controls",0,page==PAGE_CONTROLS);
+    Frame(p,7,51,306,158,STEAM,LIGHT,SHADE);
+    if (page == PAGE_DISPLAY) {
+        const char *names[] = {"Frame counter","HUD scale","Radar scale"};
+        for (int i=0; i<3; ++i) {
+            int y=60+i*46;
+            Label(p,19,y+10,110,names[i],PAPER);
+            if (!i) Button(p,158,y,138,30,CZCS_ShowFPS() ? "[x]  Show FPS" : "[ ]  Show FPS",0,0);
+            else {
+                snprintf(text,sizeof(text),"%.3f", i==1 ? CZCS_HUDSize() : CZCS_RadarScale());
+                Button(p,158,y,34,30,"-",0,0);
+                Label(p,204,y+11,53,text,GOLD);
+                Button(p,262,y,34,30,"+",0,0);
+            }
+        }
+    } else {
+        Button(p,15,57,289,24,CZCS_Custom() ? "Profile     Custom" : "Profile     Standard",0,1);
+        for (int i=0; i<CZCS_BUTTON_COUNT; ++i) {
+            int x=15+(i%2)*146, y=85+(i/2)*24;
+            snprintf(text,sizeof(text),"%s   %s",CZCS_ButtonLabel(i),CZCS_ActionLabel(i));
+            if (CZCS_Custom()) Button(p,x,y,143,22,text,0,0);
+            else Label(p,x+7,y+7,130,text,PAPER);
         }
     }
-    else if (!keyboard && menuSlots)
-    {
-        Text(pixels, 8, 8, title, UI_TEXT);
-        for (int i = 0; i < 10; i++)
-        {
-            int x = 4 + (i % 2) * 160;
-            int y = 28 + (i / 2) * 36;
-            char label[20];
-            snprintf(label, sizeof(label), "%d %s", (i + 1) % 10,
-                options[i][0] ? options[i] : (i == 9 ? "Close" : "Select"));
-            Rect(pixels, x, y, 152, 32, UI_BUTTON);
-            uint16_t color = menuSlots & (1 << i) ? UI_TEXT : UI_MUTED;
-            Text(pixels, x + 4, y + (costs[i][0] ? 5 : 12), label, color);
-            if (costs[i][0])
-            {
-                char price[16];
-                snprintf(price, sizeof(price), "$%s", costs[i]);
-                Text(pixels, x + 4, y + 20, price, color);
+    Button(p,224,214,80,25,"Done",0,0);
+}
+
+void CZUI_Draw(uint16_t *p, int keyboard)
+{
+    int game = gameplay && !page;
+    if (!keyboard) Rect(p,0,0,320,240,game ? INK : STEAM);
+    if (!keyboard && page) {
+        DrawSettings(p);
+    } else if (game && (!menuSlots || keyboard)) {
+        const char *names[] = {"CT forces","T forces","Buy","Quit"};
+        for (int i=0;i<4;i++) Button(p,i*80+2,2,76,38,names[i],1,0);
+        if (!keyboard) {
+            Label(p,12,61,295,"MATCH CONTROLS",AMBER);
+            Rect(p,12,76,296,1,BRASS);
+            if (!CZCS_Custom()) {
+                Label(p,16,94,285,"ZL / ZR    Cycle equipment",PAPER);
+                Label(p,16,119,285,"R    Fire       L    Crouch",PAPER);
+            } else {
+                Label(p,16,94,285,"Custom controls",PAPER);
+            }
+            Label(p,16,163,290,"START   Game menu",DIM);
+            Label(p,16,183,290,"SELECT   Console",DIM);
+        }
+    } else if (game) {
+        Heading(p,title,1);
+        for (int i=0;i<10;i++) {
+            int x=4+(i%2)*160, y=28+(i/2)*36;
+            int active = menuSlots & (1<<i);
+            if (!active && !options[i][0]) continue;
+            Frame(p,x,y,152,32,PANEL,active ? BRASS : PANEL,active ? BRASS : PANEL);
+            char number[3] = {(char)('0'+(i+1)%10),0};
+            Label(p,x+6,y+12,10,number,active ? AMBER : DIM);
+            Rect(p,x+18,y+5,1,22,BRASS);
+            Label(p,x+23,y+(costs[i][0]?5:12),126,
+                options[i][0] ? options[i] : (i==9 ? "Close" : "Select"),active ? AMBER : DIM);
+            if (costs[i][0]) {
+                char price[18];
+                snprintf(price,sizeof(price),"%s%s", costs[i][0]=='$' ? "" : "$",costs[i]);
+                Label(p,x+23,y+19,124,price,active ? PAPER : DIM);
+            }
+        }
+    } else {
+        Heading(p, loading[0] ? "Counter-Strike   /   Loading" : "Counter-Strike",0);
+        if (!keyboard) {
+            Frame(p,8,38,304,166,WELL,SHADE,LIGHT);
+            Label(p,21,54,273,loading[0] ? "Loading" : "Play locally",GOLD);
+            Rect(p,20,73,280,1,SHADE);
+            if (loading[0]) Label(p,21,94,276,loading,PAPER);
+            else {
+                Button(p,20,85,280,38,"Create game",0,0);
+                Button(p,20,130,280,38,"Handheld options",0,0);
+                Label(p,21,183,271,"A   Select      B   Back",PAPER);
             }
         }
     }
-    else
-    {
-        static const char *labels[] = {"CT", "Terrorist", "Buy", "Quit"};
-        for (int i = 0; i < 4; i++)
-        {
-            Rect(pixels, i * 80 + 2, 2, 76, 38, UI_BUTTON);
-            Text(pixels, i * 80 + 4, 17, labels[i], UI_TEXT);
-        }
-        if (!keyboard)
-        {
-            Text(pixels, 16, 68, "Choose a team to enter the match", UI_TEXT);
-            Text(pixels, 16, 100, "START menu   SELECT console", UI_MUTED);
-        }
+    if (!page || keyboard) {
+        if (!keyboard && game) Button(p,3,214,100,25,"Options",1,0);
+        Button(p,109,214,103,25,keyboard ? "Hide keys" : "Keyboard",game,0);
     }
-    Rect(pixels, 108, 214, 104, 26, UI_BUTTON);
-    Text(pixels, 128, 224, "Keyboard", UI_TEXT);
-    dirty = 0;
+    dirty=0;
+}
+
+static int Hit(int x,int y,int left,int top,int w,int h)
+{
+    return x>=left && x<left+w && y>=top && y<top+h;
+}
+
+int CZUI_PanelTouch(int x, int y)
+{
+    if (loading[0]) return 0;
+    if (!page) {
+        if (!gameplay && Hit(x,y,20,85,280,38)) { Cbuf_AddText("menu_creategame\n"); return 1; }
+        if ((!gameplay && Hit(x,y,20,130,280,38)) || (gameplay && Hit(x,y,3,214,100,25))) {
+            page=PAGE_DISPLAY; dirty=1; return 1;
+        }
+        return 0;
+    }
+    if (Hit(x,y,224,214,80,25)) page=PAGE_MAIN;
+    else if (Hit(x,y,8,30,83,22)) page=PAGE_DISPLAY;
+    else if (Hit(x,y,92,30,96,22)) page=PAGE_CONTROLS;
+    else if (page==PAGE_DISPLAY) {
+        if (Hit(x,y,158,60,138,30)) CZCS_ToggleFPS();
+        for (int i=0;i<2;i++) {
+            int top=106+i*46;
+            if (Hit(x,y,158,top,34,30)) CZCS_SetSize(i,-1);
+            if (Hit(x,y,262,top,34,30)) CZCS_SetSize(i,1);
+        }
+    } else {
+        if (Hit(x,y,15,57,289,24)) CZCS_ToggleProfile();
+        for (int i=0;i<CZCS_BUTTON_COUNT;i++)
+            if (Hit(x,y,15+(i%2)*146,85+(i/2)*24,143,22)) CZCS_NextAction(i);
+    }
+    dirty=1;
+    return 1;
 }
 
 void CZUI_Touch(int x, int y)

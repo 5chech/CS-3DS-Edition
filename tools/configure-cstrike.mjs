@@ -16,19 +16,19 @@ edit('regamelite/dlls/client.cpp','baseline->mins = player_mins;','baseline->min
 edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->maxs = Vector(player_maxs);');
 console.log('Configured reviewed CS ABI corrections');
 
-edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0013');
+edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-noip","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0014');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
 
 // CS-only memory investigation. Preserve the tested Half-Life allocator profile.
 for(const name of ['cz_memory_diag.c','cz_memory_diag.h'])fs.copyFileSync(path.join('native/cstrike',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
-edit('Xash3DS/engine/common/host.c','u32 __ctru_linear_heap_size = 0;','u32 __ctru_linear_heap_size = 24 * 1024 * 1024;');
+edit('Xash3DS/engine/common/host.c','u32 __ctru_linear_heap_size = 0;','u32 __ctru_linear_heap_size = 28 * 1024 * 1024;');
 edit('Xash3DS/engine/common/host.c','#include "platform/ctr/cz3ds_diag.h"','#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
 edit('Xash3DS/engine/common/host.c','CZDiag_Log("phase=common_ready");','CZDiag_Log("phase=common_ready");\n\tCZMem_Snapshot("common_ready",NULL,0);');
 edit('Xash3DS/engine/server/sv_init.c','#include "platform/ctr/cz3ds_diag.h"','#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
-edit('Xash3DS/engine/server/sv_init.c','CZDiag_Log("phase=map_begin map=%s",mapname);','CZDiag_Log("phase=map_begin map=%s",mapname);\n\tCZMem_Snapshot("map_begin",mapname,0);');
+edit("Xash3DS/engine/server/sv_init.c", "CZDiag_Log(\"phase=map_begin map=%s\",mapname);", "CZDiag_Log(\"phase=map_begin map=%s\",mapname);\n\tCZUI_Loading(va(\"Loading map %.48s\", mapname));\n\tCZMem_Snapshot(\"map_begin\",mapname,0);\n\tCZDiag_Log( \"phase=cs_bindings t1=%s t4=%s vgui=%.0f\",\n\t\tKey_GetBinding( K_AUX17 ) ? Key_GetBinding( K_AUX17 ) : \"-\",\n\t\tKey_GetBinding( K_AUX20 ) ? Key_GetBinding( K_AUX20 ) : \"-\", Cvar_VariableValue( \"_vgui_menus\" ) );");
 edit('Xash3DS/engine/client/gl_studio.c','#include "common.h"','#include "common.h"\n#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
 edit('Xash3DS/engine/client/gl_studio.c','if( loaded ) *loaded = false;',
  'if( loaded ) *loaded = false;\n\tstatic unsigned diagnostic_models;\n\tif(buffer && diagnostic_models++ < 256) {\n\t\tconst studiohdr_t *disk=(const studiohdr_t *)buffer;\n\t\tCZDiag_Log("phase=studio_header model=%s length=%d cache_offset=%d textures=%d",mod->name,disk->length,disk->texturedataindex,disk->numtextures);\n\t\tCZMem_Snapshot("studio_begin",mod->name,disk->texturedataindex>0?(size_t)disk->texturedataindex:(size_t)disk->length);\n\t}');
@@ -73,7 +73,7 @@ if(!t.includes('CZMem_GpuFailure')) {
  fs.writeFileSync(tex,t);
 }
 
-edit('Xash3DS/engine/common/host.c','24 * 1024 * 1024; // use SDK automatic heap split on New 3DS','24 * 1024 * 1024; // CS-only memory experiment: reclaim 8 MiB for normal heap');
+edit('Xash3DS/engine/common/host.c','28 * 1024 * 1024; // use SDK automatic heap split on New 3DS','28 * 1024 * 1024; // CS offline profile: 28 MiB for GPU allocations');
 
 // The local server advertises GI->max_edicts. Reserve its client array before
 // map precaching fragments the ordinary heap. The engine still owns the pool.
@@ -199,20 +199,27 @@ edit(imageSource, '// reallocate image buffer\n\timage.rgba = Mem_Alloc( host.im
 edit(imageSource, 'Mem_FreePool( &host.imagepool );', 'Mem_FreePool( &host.imagepool );\n\tCZMem_EndIndexed();');
 edit(zoneSource, '#include "platform/ctr/cz_memory_diag.h"', '#include "platform/ctr/cz_memory_diag.h"\n#include <3ds.h>');
 const signature = 'void *_Mem_Alloc( byte *poolptr, size_t size, const char *filename, int fileline )';
-const internal = 'static void *Mem_AllocInternal( byte *poolptr, size_t size, const char *filename, int fileline, qboolean indexed )';
-edit(zoneSource, signature + '\n{', `static void *imageSlot;
+const internal = 'static void *Mem_AllocInternal( byte *poolptr, size_t size, const char *filename, int fileline, cz_alloc_t use )';
+edit(zoneSource, signature + '\n{', `typedef enum { CZ_ALLOC_NORMAL, CZ_ALLOC_INDEXED, CZ_ALLOC_MODEL_INPUT } cz_alloc_t;
+static void *modelInput;
+static void *imageSlot;
 static qboolean imageSlotBusy;
 static unsigned imageUses, imageMisses;
 ${internal};
 
 ${signature}
 {
-	return Mem_AllocInternal( poolptr, size, filename, fileline, false );
+	return Mem_AllocInternal( poolptr, size, filename, fileline, CZ_ALLOC_NORMAL );
 }
 
 void *CZMem_AllocIndexed( byte *pool, size_t size, const char *file, int line )
 {
-	return Mem_AllocInternal( pool, size, file, line, true );
+	return Mem_AllocInternal( pool, size, file, line, CZ_ALLOC_INDEXED );
+}
+
+void *CZMem_AllocModelInput( byte *pool, size_t size, const char *file, int line )
+{
+	return Mem_AllocInternal( pool, size, file, line, CZ_ALLOC_MODEL_INPUT );
 }
 
 void CZMem_EndIndexed( void )
@@ -226,7 +233,14 @@ void CZMem_EndIndexed( void )
 ${internal}
 {`);
 edit(zoneSource, 'mem = (memheader_t *)malloc( sizeof( memheader_t ) + size + sizeof( int ));', `mem = NULL;
-		if( indexed && !imageSlotBusy && size <= 1024 * 1024 )
+		if( use == CZ_ALLOC_MODEL_INPUT && !modelInput )
+		{
+			size_t bytes = sizeof( memheader_t ) + size + sizeof( int );
+			size_t available = linearSpaceFree();
+			if( available >= bytes && available - bytes >= 2 * 1024 * 1024 )
+				mem = modelInput = linearAlloc( bytes );
+		}
+		if( use == CZ_ALLOC_INDEXED && !imageSlotBusy && size <= 1024 * 1024 )
 		{
 			if( !imageSlot ) imageSlot = linearAlloc( sizeof( memheader_t ) + 1024 * 1024 + sizeof( int ) );
 			if( imageSlot )
@@ -240,10 +254,10 @@ edit(zoneSource, 'mem = (memheader_t *)malloc( sizeof( memheader_t ) + size + si
 		}
 		if( !mem )
 		{
-			if( indexed && imageMisses++ < 8 ) CZMem_Snapshot( "indexed_fallback", NULL, size );
+			if( use == CZ_ALLOC_INDEXED && imageMisses++ < 8 ) CZMem_Snapshot( "indexed_fallback", NULL, size );
 			mem = malloc( sizeof( memheader_t ) + size + sizeof( int ) );
 		}`);
-edit(zoneSource, '\n\t\tfree( mem );', '\n\t\tif( mem == imageSlot ) imageSlotBusy = false;\n\t\telse free( mem );');
+edit(zoneSource, '\n\t\tfree( mem );', '\n\t\tif( mem == imageSlot ) imageSlotBusy = false;\n\t\telse if( mem == modelInput ) { modelInput = NULL; linearFree( mem ); }\n\t\telse free( mem );');
 
 edit("Xash3DS/engine/platform/ctr/in_ctr.c","#include \"common.h\"","#include \"common.h\"\n#include \"client.h\"\n#include \"platform/ctr/cz3ds_diag.h\"");
 edit("Xash3DS/engine/platform/ctr/in_ctr.c","static inline void UpdateButtons( void )","static int CZMenuKey( int index )\n{\n\tif( cls.key_dest == key_menu )\n\t{\n\t\tswitch( btnmap[index].btn )\n\t\t{\n\t\tcase KEY_DLEFT: return K_LEFTARROW;\n\t\tcase KEY_DRIGHT: return K_RIGHTARROW;\n\t\tcase KEY_B: return K_ESCAPE;\n\t\t}\n\t}\n\treturn btnmap[index].key;\n}\n\nstatic inline void UpdateButtons( void )");
@@ -253,7 +267,7 @@ edit("Xash3DS/engine/common/filesystem.c","FS_AddWad_Fullpath( fullpath, NULL, f
 edit("Xash3DS/engine/common/filesystem.c","#include \"platform/ctr/cz_memory_diag.h\"","#include \"platform/ctr/cz_memory_diag.h\"\n#include \"platform/ctr/cz3ds_diag.h\"");
 edit("Xash3DS/engine/common/model.c","#include \"mod_local.h\"","#include \"mod_local.h\"\n#include \"platform/ctr/cz3ds_diag.h\"");
 edit("Xash3DS/engine/common/model.c","// set the emo-texture for missed","static unsigned textureReports;\n\t\tif( textureReports++ < 64 )\n\t\t\tCZDiag_Log( \"phase=brush_texture name=%s embedded=%d wads=%d loaded=%d\",\n\t\t\t\tmt.name, mt.offsets[0] > 0, wadlist.count, tx->gl_texturenum != 0 );\n\n\t\t// set the emo-texture for missed");
-edit("Xash3DS/engine/server/sv_init.c","CZMem_Snapshot(\"map_begin\",mapname,0);","CZMem_Snapshot(\"map_begin\",mapname,0);\n\tCZDiag_Log( \"phase=cs_bindings t1=%s t4=%s vgui=%.0f\",\n\t\tKey_GetBinding( K_AUX17 ) ? Key_GetBinding( K_AUX17 ) : \"-\",\n\t\tKey_GetBinding( K_AUX20 ) ? Key_GetBinding( K_AUX20 ) : \"-\", Cvar_VariableValue( \"_vgui_menus\" ) );");
+
 edit("regamelite/dlls/client.cpp","else if (FStrEq(pcmd, \"jointeam\"))\n\t\t{","else if (FStrEq(pcmd, \"jointeam\"))\n\t\t{\n\t\t\tCZDiag_Log( \"phase=cs_join command=jointeam value=%s\", CMD_ARGV_(1) );");
 edit("regamelite/dlls/client.cpp","else if (FStrEq(pcmd, \"joinclass\"))\n\t\t{","else if (FStrEq(pcmd, \"joinclass\"))\n\t\t{\n\t\t\tCZDiag_Log( \"phase=cs_join command=joinclass value=%s\", CMD_ARGV_(1) );");
 edit("Xash3DS/engine/server/sv_init.c",'#include "platform/ctr/cz_memory_diag.h"','#include "platform/ctr/cz_memory_diag.h"\n#include "keydefs.h"');
@@ -305,6 +319,7 @@ edit(modelSource, 'model_t *Mod_FindName( const char *filename, qboolean create 
 {
 	static const struct { const char *variant; const char *shared; } aliases[] =
 	{
+		{ "models/player.mdl", "models/player/gign/gign.mdl" },
 		{ "models/player/urban/urban.mdl", "models/player/gign/gign.mdl" },
 		{ "models/player/gsg9/gsg9.mdl", "models/player/gign/gign.mdl" },
 		{ "models/player/arctic/arctic.mdl", "models/player/leet/leet.mdl" },
@@ -338,7 +353,9 @@ edit('csclient/cl_dll/hud/timer.cpp','int y = ScreenHeight - 1.5 * gHUD.m_iFontH
 
 const radar = 'csclient/cl_dll/hud/radar.cpp';
 edit(radar, '#include "triangleapi.h"', `#include "triangleapi.h"
-static int CZRadarSize( int value ) { return value * 7 / 6; }
+extern "C" float CZCS_RadarScale(void);
+static float czRadarRatio, czRadarPhysical;
+static int CZRadarSize(int value) { return (int)(value * czRadarRatio + 0.5f); }
 static void CZRadarFill( int x, int y, int w, int h, int r, int g, int b, int a )
 {
 	gEngfuncs.pfnFillRGBA( CZRadarSize(x), CZRadarSize(y), CZRadarSize(w), CZRadarSize(h), r, g, b, a );
@@ -350,7 +367,7 @@ edit(radar, 'SPR_DrawHoles(0, 0, 0, &m_hRadarOpaque.rect);',
 edit(radar, 'SPR_DrawAdditive( 0, 0, 0, &m_hRadarOpaque.rect );',
  'gEngfuncs.pfnSPR_DrawGeneric(0, 0, 0, NULL, 1, 1, CZRadarSize(m_hRadarOpaque.rect.right - m_hRadarOpaque.rect.left), CZRadarSize(m_hRadarOpaque.rect.bottom - m_hRadarOpaque.rect.top));');
 for (const expression of ['(iMaxRadius + x - size * 2)', '(iMaxRadius + y - size * 2)', '(iMaxRadius + x + size * 2)', '(iMaxRadius + y + size * 2)'])
- edit(radar, expression + ' * gHUD.m_flScale', expression + ' * (7.0f / 6.0f) * gHUD.m_flScale');
+ edit(radar, expression + ' * gHUD.m_flScale', expression + ' * czRadarPhysical');
 
 const mainMenu = 'Xash3DS/mainui_3ds/menus/Main.cpp';
 edit(mainMenu, 'newGame.onReleased = UI_NewGame_Menu;', 'newGame.onReleased = UI_CreateGame_Menu;');
@@ -402,8 +419,8 @@ edit(input,'hidScanInput();\n\thidTouchRead(&touch);', `int context = cls.disabl
 	hidTouchRead(&touch);`);
 edit('Xash3DS/engine/common/host.c','CZDiag_GraphicsReady();','CZDiag_GraphicsReady();\n\tCZUI_Loading("Starting Counter-Strike");');
 edit('Xash3DS/engine/common/host.c','#include "platform/ctr/cz_controls.h"','#include "platform/ctr/cz_controls.h"\n#include "platform/ctr/cz_touch_ui.h"');
-edit('Xash3DS/engine/server/sv_init.c','CZMem_Snapshot("map_begin",mapname,0);',
-    'CZUI_Loading(va("Loading map %.48s", mapname));\n\tCZMem_Snapshot("map_begin",mapname,0);');
+
+
 edit('Xash3DS/engine/server/sv_init.c','#include "keydefs.h"','#include "keydefs.h"\n#include "platform/ctr/cz_touch_ui.h"');
 edit('Xash3DS/engine/client/cl_main.c','#include "client.h"','#include "client.h"\n#include "platform/ctr/cz_touch_ui.h"');
 edit('Xash3DS/engine/client/cl_main.c','void CL_PrepSound( void )\n{','void CL_PrepSound( void )\n{\n\tCZUI_Loading("Preparing map audio");');
@@ -444,6 +461,32 @@ void CMenuCreateGame::Reload( void )`);
 
 // An overview is optional. The spectator code already renders an unknown-map
 // fallback for NULL. Reject oversized overview images before palette or pixels.
+edit('Xash3DS/engine/client/cl_game.c', 'static qboolean CL_LoadHudSprite(',
+`// Read only the BMP dimensions before the filesystem allocates the complete file.
+static qboolean CZ_OversizedMapBMP( const char *name )
+{
+	byte header[26];
+	int32_t width, height;
+	uint32_t dibSize;
+	file_t *file = FS_Open( name, "rb", false );
+	if( !file ) return false;
+
+	fs_offset_t count = FS_Read( file, header, sizeof(header) );
+	FS_Close( file );
+	if( count != sizeof(header) || header[0] != 'B' || header[1] != 'M' ) return false;
+	memcpy( &dibSize, header + 14, 4 );
+	if( dibSize != 40 ) return false;
+	memcpy( &width, header + 18, 4 );
+	memcpy( &height, header + 22, 4 );
+	int64_t rows = height < 0 ? -(int64_t)height : height;
+	if( width <= 0 || (uint64_t)width * rows <= 262144 ) return false;
+
+	CZDiag_Log( "phase=overview_header_skipped name=%.96s width=%d height=%d", name, (int)width, (int)height );
+	return true;
+}
+
+static qboolean CL_LoadHudSprite(`);
+edit("Xash3DS/engine/client/cl_game.c", "buf = FS_LoadFile( szSpriteName, &size, false );", "if( mapSprite && CZ_OversizedMapBMP( szSpriteName )) return false;\n\tbuf = FS_LoadFile( szSpriteName, &size, false );");
 edit('Xash3DS/engine/common/imagelib/img_bmp.c','#include "imagelib.h"',
     '#include "imagelib.h"\n#include "platform/ctr/cz3ds_diag.h"');
 edit('Xash3DS/engine/common/imagelib/img_bmp.c','// special hack for loading qfont',
@@ -467,3 +510,184 @@ edit('Xash3DS/engine/client/s_load.c','sfx->cache = sc;',
     'sfx->cache = sc;\n\tif (!s_registering && !Q_strnicmp(sfx->name, "weapons/", 8))\n\t\tCZPerf_Record(1, sfx->name, Sys_DoubleTime() - started);');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','#include "cz_build_id.h"','#include "cz_build_id.h"\n#include "cz_memory_diag.h"');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','last_tick=now;','last_tick=now;\n    CZPerf_Report();');
+
+edit('Xash3DS/engine/common/host.c','// execute startup config and cmdline',
+    'CZCS_RegisterSettings();\n\t\t// execute startup config and cmdline');
+edit(input, 'activeKeys[i] = CZMenuKey( i );\n\t\t\tKey_Event',
+    'activeKeys[i] = CZMenuKey( i );\n\t\t\tif (cls.key_dest == key_game && cls.state == ca_active)\n\t\t\t\tactiveKeys[i] = CZCS_GameKey(i, activeKeys[i]);\n\t\t\tKey_Event');
+edit(input,'menuTouch = CZUI_HasMenu() && !keyboard_enabled && touch.py < 213;',
+    'menuTouch = !keyboard_enabled && CZUI_PanelTouch(touch.px, touch.py);\n\t\tif (menuTouch) { old_touch = touch; return; }\n\t\tmenuTouch = CZUI_HasMenu() && !keyboard_enabled && touch.py < 213;');
+
+// The launcher selects local loopback. Use the existing 16-frame ring at both ends.
+edit('Xash3DS/engine/server/sv_init.c',
+    '( svgame.globals->maxClients == 1 && !Host_IsDedicated() ) ? SINGLEPLAYER_BACKUP',
+    '( !Host_IsDedicated() && (svgame.globals->maxClients == 1 || Sys_CheckParm("-noip")) ) ? SINGLEPLAYER_BACKUP');
+edit('Xash3DS/engine/client/cl_game.c',
+    '( cl.maxclients == 1 ) ? SINGLEPLAYER_BACKUP',
+    '( cl.maxclients == 1 || (!cls.demoplayback && NET_IsLocalAddress(cls.netchan.remote_address) && Sys_CheckParm("-noip")) ) ? SINGLEPLAYER_BACKUP');
+edit('Xash3DS/engine/client/cl_game.c','cls.num_client_entities = CL_UPDATE_BACKUP * 64;',
+    'cls.num_client_entities = CL_UPDATE_BACKUP * 64;\n\tCZDiag_Log("phase=local_history frames=%d bytes=%u", CL_UPDATE_BACKUP, (unsigned)(sizeof(entity_state_t) * cls.num_client_entities));');
+
+// The wheel paths select an inventory entry but upstream fastswitch only handles slot keys.
+const ammoFile = path.join(root, 'csclient/cl_dll/hud/ammo.cpp');
+let ammoCode = fs.readFileSync(ammoFile, 'utf8').replaceAll('\r\n','\n');
+const oldSelect = '\t\t\t\t\tgpActiveSel = wsp;\n\t\t\t\t\treturn;';
+const equip = '\t\t\t\t\tif (m_pHud_FastSwitch && m_pHud_FastSwitch->value) {\n' +
+    '\t\t\t\t\t\tServerCmd(wsp->szName);\n\t\t\t\t\t\tg_weaponselect = wsp->iId;\n' +
+    '\t\t\t\t\t\tgpLastSel = wsp;\n\t\t\t\t\t\tgpActiveSel = NULL;\n' +
+    '\t\t\t\t\t} else gpActiveSel = wsp;\n\t\t\t\t\treturn;';
+if (!ammoCode.includes(equip)) {
+    if (ammoCode.split(oldSelect).length !== 3) throw Error('Unexpected weapon cycle paths');
+    fs.writeFileSync(ammoFile, ammoCode.replaceAll(oldSelect, equip));
+}
+
+edit(radar, 'if( cl_radartype->value )', 'czRadarPhysical = CZCS_RadarScale() * (7.0f / 6.0f);\n\tczRadarRatio = czRadarPhysical / (gHUD.m_flScale > 0.0f ? gHUD.m_flScale : 1.0f);\n\tif( cl_radartype->value )');
+
+ // Static entities keep stable addresses once the renderer links their efrags.
+ // Stock CS worlds can use zero of the 512 slots.
+edit('Xash3DS/engine/client/client.h', 'cl_entity_t          *static_entities;', 'cl_entity_t          *static_entities[MAX_STATIC_ENTITIES];');
+edit('Xash3DS/engine/client/cl_game.c', 'clgame.static_entities = Mem_Alloc( clgame.mempool, sizeof( cl_entity_t ) * MAX_STATIC_ENTITIES );', '/* Static client entities are allocated on first use by CL_ParseStaticEntity. */');
+edit('Xash3DS/engine/client/cl_parse.c', 'ent = &clgame.static_entities[i];',
+    'if( !clgame.static_entities[i] )\n\t\tclgame.static_entities[i] = Mem_Alloc( clgame.mempool, sizeof( *ent ) );\n\tent = clgame.static_entities[i];');
+edit('Xash3DS/engine/client/cl_game.c', 'Z_Free( clgame.static_entities );\n\tclgame.static_entities = NULL;',
+    'for( int i = 0; i < MAX_STATIC_ENTITIES && clgame.static_entities[i]; ++i )\n\t{\n\t\tZ_Free( clgame.static_entities[i] );\n\t\tclgame.static_entities[i] = NULL;\n\t}');
+
+// The stock CS generic player is byte-identical to GIGN in the packaged data.
+
+// Keep sound handles stable without reserving a full name buffer for 8192 unused sounds.
+const soundFile = 'Xash3DS/engine/client/s_load.c';
+edit('Xash3DS/engine/client/sound.h','struct sfx_s\t*hashNext;', 'struct sfx_s\t*hashNext;\n\tint slot;');
+edit(soundFile,'static sfx_t\ts_knownSfx[MAX_SFX];','static sfx_t\t*s_knownSfx[MAX_SFX];');
+const soundPath = path.join(root,soundFile);
+let sounds = fs.readFileSync(soundPath,'utf8').replaceAll('\r\n','\n');
+sounds = sounds.replaceAll(/for\( i = 0, sfx = s_knownSfx; i < s_numSfx; i\+\+, sfx\+\+ ?\)\n\t\{/g,
+    'for( i = 0; i < s_numSfx; i++ )\n\t{\n\t\tsfx = s_knownSfx[i];');
+fs.writeFileSync(soundPath,sounds);
+edit(soundFile,'sfx = &s_knownSfx[i];\n\tQ_memset( sfx, 0, sizeof( *sfx ));',
+    'if( !s_knownSfx[i] ) s_knownSfx[i] = Z_Malloc( sizeof( *sfx ) );\n\tsfx = s_knownSfx[i];\n\tQ_memset( sfx, 0, sizeof( *sfx ));\n\tsfx->slot = i;');
+edit(soundFile,'return sfx - s_knownSfx;','return sfx->slot;');
+edit(soundFile,'return &s_knownSfx[handle];','return s_knownSfx[handle];');
+edit(soundFile,'for( i = 0, sfx = s_knownSfx; i < s_numSfx; i++, sfx++ )\n\t\tS_FreeSound( sfx );',
+    'for( i = 0; i < s_numSfx; i++ )\n\t{\n\t\tsfx = s_knownSfx[i];\n\t\tS_FreeSound( sfx );\n\t\tZ_Free( sfx );\n\t}');
+
+// The desktop sweep explicitly opts into a one-shot callback after the first valid frame.
+// Startup "wait" commands can otherwise run before the client's own sign-on commands.
+edit('Xash3DS/engine/client/cl_frame.c', 'Netchan_ReportFlow( &cls.netchan );',
+    'Netchan_ReportFlow( &cls.netchan );\n\t\tif( Sys_CheckParm("-noip") && NET_IsLocalAddress(cls.netchan.remote_address) && Cvar_VariableInteger("cz_test_match") == 1 )\n\t\t{\n\t\t\tCvar_Set("cz_test_match", "0");\n\t\t\tCbuf_AddText("cz_mapcheck_play\\n");\n\t\t}');
+edit('csclient/cl_dll/hud/ammo.cpp', 'int CHudAmmo::VidInit(void)\n{',
+    'static bool czReportedArmed;\nint CHudAmmo::VidInit(void)\n{\n\tczReportedArmed = false;');
+edit('csclient/cl_dll/hud/ammo.cpp', '\tm_pWeapon = pWeapon;\n\n\t/*if( gHUD.m_iFOV',
+    '\tm_pWeapon = pWeapon;\n\tif (!czReportedArmed && iClip > 0) {\n\t\tczReportedArmed = true;\n\t\tCZDiag_Log("phase=active_weapon id=%d clip=%d", iId, iClip);\n\t}\n\n\t/*if( gHUD.m_iFOV');
+
+// Optional per-entity spawn trace for a map that stops before sign-on.
+edit('Xash3DS/engine/server/sv_game.c', 'qboolean\tcreate_world = true;',
+    'qboolean\tcreate_world = true;\n\tconst int traceSpawns = Cvar_VariableInteger("cz_trace_spawns");\n\tunsigned traced = 0;');
+edit('Xash3DS/engine/server/sv_game.c','if( svgame.dllFuncs.pfnSpawn( ent ) == -1 )',
+    'if( traceSpawns && traced++ < 2048 ) CZDiag_Log("phase=map_spawn index=%d class=%.64s", NUM_FOR_EDICT(ent), STRING(ent->v.classname));\n\t\t\tif( svgame.dllFuncs.pfnSpawn( ent ) == -1 )');
+edit('Xash3DS/engine/server/sv_game.c','#include "common.h"','#include "common.h"\n#include "platform/ctr/cz3ds_diag.h"');
+
+// On a disposable emulator SD, exercise real sample loading and mixing even when
+// NDSP lacks console firmware. Only the final audio output is substituted.
+const audio3ds = 'Xash3DS/engine/platform/ctr/snd_ctr.c';
+edit(audio3ds,'static int sound_initialized = 0;',
+    'static int sound_initialized = 0;\nstatic int testMixer;\nstatic u64 testStart;');
+edit(audio3ds,'if(R_FAILED(result)) return false;',
+    'testMixer = R_FAILED(result) && FS_FileExists("cz-mapcheck-mixer.flag", true);\n\tif(R_FAILED(result) && !testMixer) return false;\n\tif(testMixer) { testStart = osGetTime(); CZDiag_Log("phase=audio_test_mixer"); }');
+edit(audio3ds,'CZDiag_Log("phase=audio_alloc_failed"); ndspExit();','CZDiag_Log("phase=audio_alloc_failed"); if(!testMixer) ndspExit();');
+edit(audio3ds,'    ndspSetOutputMode(NDSP_OUTPUT_STEREO);','    if (!testMixer) {\n    ndspSetOutputMode(NDSP_OUTPUT_STEREO);');
+edit(audio3ds,'ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);','ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);\n    }');
+edit(audio3ds,'ndspChnWaveBufAdd(0, &wave_buf);','if (!testMixer) ndspChnWaveBufAdd(0, &wave_buf);');
+edit(audio3ds,'return ndspChnGetSamplePos(0);','if (testMixer) return ((osGetTime() - testStart) * SAMPLE_RATE / 1000) % NUM_SAMPLES;\n\treturn ndspChnGetSamplePos(0);');
+edit(audio3ds,'if(sound_initialized)\n\t\tDSP_FlushDataCache','if(sound_initialized && !testMixer)\n\t\tDSP_FlushDataCache');
+edit(audio3ds,'void SNDDMA_Shutdown(void)\n{\n}', 'void SNDDMA_Shutdown(void)\n{\n\tif (!sound_initialized) return;\n\tif (!testMixer) { ndspChnWaveBufClear(0); ndspExit(); }\n\tlinearFree(audio_buffer);\n\taudio_buffer = NULL;\n\tdma.buffer = NULL;\n\tdma.initialized = false;\n\tsound_initialized = 0;\n}');
+
+// Store the 16 local snapshots inline so pre-connection and menu reads always
+// have valid storage. Allocate the full arrays only for a longer history.
+edit('Xash3DS/engine/client/client.h','frames[MULTIPLAYER_BACKUP];','localFrames[SINGLEPLAYER_BACKUP], *frames;');
+edit('Xash3DS/engine/client/client.h','predict[MULTIPLAYER_BACKUP];','localPredict[SINGLEPLAYER_BACKUP], *predict;');
+edit("Xash3DS/engine/client/cl_main.c", "void CL_Init( void )\n{\n\tqboolean loaded;", "void CL_Init( void )\n{\n\tqboolean loaded;\n\tcl.frames = cl.localFrames;\n\tcl.predict = cl.localPredict;");
+edit('Xash3DS/engine/client/cl_main.c','Q_memset( &cl, 0, sizeof( cl ));',
+    'Q_memset( &cl, 0, sizeof( cl ));\n\tcl.frames = cl.localFrames;\n\tcl.predict = cl.localPredict;');
+edit('Xash3DS/engine/client/cl_game.c','\tcls.packet_entities = Z_Realloc(',
+    '\tif( CL_UPDATE_BACKUP > SINGLEPLAYER_BACKUP )\n\t{\n\t\tcl.frames = Mem_Alloc( clgame.mempool, CL_UPDATE_BACKUP * sizeof( *cl.frames ) );\n\t\tcl.predict = Mem_Alloc( clgame.mempool, CL_UPDATE_BACKUP * sizeof( *cl.predict ) );\n\t}\n\tcls.packet_entities = Z_Realloc(');
+edit('Xash3DS/engine/client/cl_game.c','void CL_FreeEdicts( void )\n{',
+    'void CL_FreeEdicts( void )\n{\n\tif( cl.frames && cl.frames != cl.localFrames ) Z_Free( cl.frames );\n\tif( cl.predict && cl.predict != cl.localPredict ) Z_Free( cl.predict );\n\tcl.frames = cl.localFrames;\n\tcl.predict = cl.localPredict;\n\tCL_UPDATE_BACKUP = SINGLEPLAYER_BACKUP;\n\tcl.parsecountmod &= CL_UPDATE_MASK;');
+
+
+// The offline server loads the next BSP before the new client precache pass.
+// Reclaim the previous world's studio caches before allocating its successor.
+edit("Xash3DS/engine/common/model.c",
+    "// clear all studio submodels on restart",
+    "const qboolean purgeStudio = cm_models[0].name[0] && Sys_CheckParm(\"-noip\");\n\tint purged = 0;\n\tif( purgeStudio ) S_ReleaseMapSamples();\n\t// clear all studio submodels on restart");
+edit("Xash3DS/engine/common/model.c",
+    "if( cm_models[i].type == mod_studio )\n\t\t\tcm_models[i].submodels = NULL;",
+    "if( cm_models[i].type == mod_studio && purgeStudio )\n\t\t{\n\t\t\tMod_FreeModel( &cm_models[i] );\n\t\t\tpurged++;\n\t\t}\n\t\telse if( cm_models[i].type == mod_studio )\n\t\t\tcm_models[i].submodels = NULL;");
+edit("Xash3DS/engine/common/model.c",
+    "// purge all submodels",
+    "if( purged ) CZDiag_Log( \"phase=map_studio_release models=%d\", purged );\n\t// purge all submodels");
+
+// Keep sound names and handles valid while releasing decoded samples from the old map.
+edit("Xash3DS/engine/client/client.h", "void S_BeginRegistration( void );",
+`void S_BeginRegistration( void );
+void S_ReleaseMapSamples( void );`);
+edit("Xash3DS/engine/client/s_load.c", "void S_BeginRegistration( void )",
+`void S_ReleaseMapSamples( void )
+{
+	if( !dma.initialized ) return;
+	S_StopAllSounds();
+	for( int i = 0; i < s_numSfx; i++ )
+	{
+		sfx_t *sfx = s_knownSfx[i];
+		if( !sfx || !sfx->cache ) continue;
+		FS_FreeSound( sfx->cache );
+		sfx->cache = NULL;
+	}
+}
+
+void S_BeginRegistration( void )`);
+
+// Stock Siege includes two locked rotating doors with no "distance" key.
+// AngularMove already handles identical angles. Preserve the stationary model.
+edit('regamelite/dlls/doors.cpp', 'assert (("rotating door start/end positions are equal", m_vecAngle1 != m_vecAngle2));',
+    '/* A stationary rotating door is valid, e.g. the locked doors on cs_siege. */');
+
+// Large studio input files are temporary while their retained cache is built.
+edit('Xash3DS/engine/common/filesystem.c', "\t\treturn buf;\n\t}\n\n\t// Try to load\n\tfilesize = file->real_length;\n\tbuf = (byte *)Mem_Alloc( fs_mempool, filesize + 1 );",
+`		return buf;
+	}
+
+	// Try to load
+	filesize = file->real_length;
+	if( filesize >= 1048576 && filesize <= 8388608 && !Q_stricmp( FS_FileExtension( path ), "mdl" ))
+		buf = CZMem_AllocModelInput( fs_mempool, (size_t)filesize + 1, __FILE__, __LINE__ );
+	else
+		buf = (byte *)Mem_Alloc( fs_mempool, filesize + 1 );`);
+
+// Only the built-in renderer consumes these records in the static CS profile.
+// All live field offsets stay the same. BSP files contain dface_t, not this extension.
+edit("Xash3DS/common/com_model.h", "int\t\treserved[32];\t// just for future expansions or mod-makers",
+`/* The static handheld renderer has no consumers of the reserved tail. */`);
+
+// Texture resampling overwrites the complete result. Keep the largest scratch
+// allocation until renderer shutdown instead of copying and shrinking it per texture.
+edit("Xash3DS/engine/client/gl_image.c", "static byte\t*scaledImage = NULL;",
+`static size_t scaledCapacity;
+static byte	*scaledImage = NULL;`);
+edit("Xash3DS/engine/client/gl_image.c", "scaledImage = Mem_Realloc( r_temppool, scaledImage, outWidth * outHeight * 4 );",
+`size_t required = (size_t)outWidth * outHeight * 4;
+	if( required > scaledCapacity )
+	{
+		if( scaledImage ) Mem_Free( scaledImage );
+		scaledImage = Mem_Alloc( r_temppool, required );
+		scaledCapacity = required;
+	}`);
+edit("Xash3DS/engine/client/gl_image.c", "r_numTextures = 0;\n\tscaledImage = NULL;",
+`r_numTextures = 0;
+	scaledImage = NULL;
+	scaledCapacity = 0;`);
+edit("Xash3DS/engine/client/gl_image.c", "Q_memset( r_textures, 0, sizeof( r_textures ));\n\tr_numTextures = 0;",
+`if( scaledImage ) Mem_Free( scaledImage );
+	scaledImage = NULL;
+	scaledCapacity = 0;
+	Q_memset( r_textures, 0, sizeof( r_textures ));
+	r_numTextures = 0;`);
