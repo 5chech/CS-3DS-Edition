@@ -5,4 +5,6 @@ void CZMem_Snapshot(const char *event, const char *model, size_t requested);
 void CZMem_GpuFailure(size_t bytes, const char *stage) __attribute__((noreturn));
 void *CZMem_AllocIndexed(unsigned char *pool, size_t size, const char *file, int line);
 void CZMem_EndIndexed(void);
+void CZPerf_Record(int audio, const char *name, double seconds);
+void CZPerf_Report(void);
 #endif

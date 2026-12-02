@@ -10,8 +10,28 @@
 #define UI_TEXT RGB8_to_565(235, 241, 245)
 #define UI_MUTED RGB8_to_565(120, 139, 151)
 
-static int menuSlots;
 static int dirty = 1;
+static int gameplay;
+static char loading[96];
+static int menuSlots;
+
+void CZUI_SetContext(int context)
+{
+    int active = context == 1;
+    if (gameplay != active) { gameplay = active; dirty = 1; }
+    if (context != 2 && loading[0]) { loading[0] = 0; dirty = 1; }
+    if (!active) CZUI_ClearMenu();
+}
+int CZUI_Gameplay(void) { return gameplay; }
+void CZUI_Loading(const char *message)
+{
+    gameplay = 0;
+    CZUI_ClearMenu();
+    snprintf(loading, sizeof(loading), "%s", message ? message : "Loading map");
+    dirty = 1;
+    uint16_t *pixels = (uint16_t *)gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL);
+    if (pixels) { CZUI_Draw(pixels, 0); gfxFlushBuffers(); }
+}
 static char menuText[1024];
 static char title[40];
 static char options[10][19];
@@ -89,7 +109,7 @@ void CZUI_ClearMenu(void)
     dirty = 1;
 }
 
-int CZUI_HasMenu(void) { return menuSlots != 0; }
+int CZUI_HasMenu(void) { return gameplay && menuSlots != 0; }
 int CZUI_Dirty(void) { return dirty; }
 
 static void Rect(uint16_t *pixels, int x, int y, int width, int height, uint16_t color)
@@ -117,7 +137,17 @@ static void Text(uint16_t *pixels, int x, int y, const char *text, uint16_t colo
 void CZUI_Draw(uint16_t *pixels, int keyboard)
 {
     if (!keyboard) Rect(pixels, 0, 0, 320, 240, UI_BG);
-    if (!keyboard && menuSlots)
+    if (!gameplay)
+    {
+        if (keyboard) Rect(pixels, 0, 0, 320, 42, UI_BG);
+        Text(pixels, 16, 16, loading[0] ? "Loading" : "Counter-Strike", UI_TEXT);
+        if (!keyboard)
+        {
+            Text(pixels, 8, 80, loading[0] ? loading : "Use the top-screen menu", UI_TEXT);
+            Text(pixels, 8, 112, loading[0] ? "Please wait..." : "A select   B back", UI_MUTED);
+        }
+    }
+    else if (!keyboard && menuSlots)
     {
         Text(pixels, 8, 8, title, UI_TEXT);
         for (int i = 0; i < 10; i++)
@@ -159,7 +189,7 @@ void CZUI_Draw(uint16_t *pixels, int keyboard)
 
 void CZUI_Touch(int x, int y)
 {
-    if (!menuSlots || x < 0 || x >= 320 || y < 28 || y >= 208) return;
+    if (!gameplay || !menuSlots || x < 0 || x >= 320 || y < 28 || y >= 208) return;
     int row = (y - 28) / 36;
     if ((y - 28) % 36 >= 32 || x % 160 < 4 || x % 160 >= 156) return;
     int index = row * 2 + x / 160;

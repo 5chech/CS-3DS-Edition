@@ -95,6 +95,7 @@ for value,want in [(0.0,"training"),(1.0,"multiplayer")]:
 assert server_commands==["exec game.cfg\n"]*2
 
 # Exercise the native menu through public methods, with a real framebuffer and font.
+call("CZUI_SetContext",1)
 commands=[]
 hook("Cbuf_AddText",lambda:commands.append(string(r(0))))
 fb=base+0x400000
@@ -117,6 +118,21 @@ def save(name):
     folder=elf.parent.parent/"host-test"
     folder.mkdir(exist_ok=True)
     image.save(folder/name)
+hook("gfxGetFramebuffer",lambda:fb)
+hook("gfxFlushBuffers",lambda:0)
+call("CZUI_Loading",text("Loading map de_dust2"))
+assert call("CZUI_Gameplay")==0
+draw()
+save("bottom-loading.png")
+call("CZUI_SetContext",0)
+draw()
+save("bottom-menu.png")
+call("CZUI_SetMenu",1,text("1. Hidden"))
+assert call("CZUI_HasMenu")==0
+call("CZUI_Touch",50,45)
+assert commands==[]
+call("CZUI_SetContext",1)
+call("CZUI_ClearMenu")
 draw()
 save("bottom-main.png")
 menu="\\yBuy equipment\n\n\\w1. Pistols\n2. Shotguns\n3. SMG\n4. Rifles\n5. Machine gun\n6. Primary ammo\n7. Secondary ammo\n8. Equipment\n9. Unavailable\n0. Exit"

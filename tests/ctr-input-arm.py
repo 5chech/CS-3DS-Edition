@@ -50,6 +50,11 @@ hook("CZDiag_Log",lambda:0)
 import re
 out=subprocess.check_output([prefix+"gdb.exe","-nx","-batch",elf,"-ex","p/x (unsigned)&cls.key_dest"],text=True)
 dest=int(re.search(r"\$1 = (0x[0-9a-f]+)",out)[1],16)
+out=subprocess.check_output([prefix+"gdb.exe","-nx","-batch",elf,"-ex","p/x (unsigned)&cls.state"],text=True)
+state=int(re.search(r"\$1 = (0x[0-9a-f]+)",out)[1],16)
+cpu.mem_write(state,struct.pack("<I",4))
+scales=[]
+hook("CZCS_AdjustHUD",lambda:scales.append(r(0)))
 def frame(new_down=0,new_up=0,mode=1,coords=(0,0)):
     global down,up,held,touch
     down,up,held,touch=new_down,new_up,new_down,coords
@@ -66,7 +71,7 @@ assert events==[(130,1),(130,0)]
 events.clear()
 frame(1<<4,mode=1)
 frame(new_up=1<<4,mode=2)
-assert events==[(240,1),(240,0)] # K_MWHEELUP
+assert events==[] and scales==[1] # +0.025 HUD scale; release is swallowed
 events.clear()
 frame(1<<1,mode=2)
 frame(new_up=1<<1,mode=2)
@@ -78,4 +83,15 @@ for i in range(4):
     frame(1<<20,coords=(40+80*i,20))
     frame(new_up=1<<20,coords=(40+80*i,20))
     assert events==[(223+i,1),(223+i,0)],events
+# New shoulder mappings in gameplay.
+for mask,key in [(1<<9,133),(1<<14,240),(1<<15,239)]:
+    events.clear()
+    frame(mask)
+    frame(new_up=mask)
+    assert events==[(key,1),(key,0)], (mask,events)
+# Top gameplay controls are inactive in the engine menu.
+events.clear()
+frame(1<<20,mode=2,coords=(40,20))
+frame(new_up=1<<20,mode=2,coords=(40,20))
+assert events==[]
 print("PASS: menu arrows, cancel/confirm, key release after state changes and all four touch buttons")

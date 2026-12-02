@@ -4,6 +4,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+void CZUI_SetContext(int context);
+int CZUI_Gameplay(void);
+void CZUI_Loading(const char *message);
 void CZUI_SetMenu(int slots, const char *text);
 void CZUI_ClearMenu(void);
 int CZUI_HasMenu(void);

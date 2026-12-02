@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 const root=path.resolve(process.argv[2]??'');
 if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(root,'cstrike-preparation.json')))throw Error('Prepared CS candidate required');
-function edit(p,before,after){const file=path.join(root,p);let s=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');if(s.includes(after))return;if(s.split(before).length!==2)throw Error('Unexpected source context '+p);fs.writeFileSync(file,s.replace(before,after));}
+const inputConfigured = fs.readFileSync(path.join(root,"Xash3DS/engine/platform/ctr/in_ctr.c"),"utf8").includes("CZCS_AdjustHUD");
+function edit(p,before,after){if(p==="Xash3DS/engine/platform/ctr/in_ctr.c" && inputConfigured)return;const file=path.join(root,p);let s=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');if(s.includes(after))return;if(s.split(before).length!==2)throw Error('Unexpected source context '+p);fs.writeFileSync(file,s.replace(before,after));}
 // Engine pfnGetPlayerInfo clears sizeof(engine hud_player_info_t) even on a missing player.
 edit('csclient/engine/cdll_int.h','short bottomcolor;','short bottomcolor;\n\tuint64_t m_nSteamID;');
 edit('csclient/common/entity_state.h','weapondata[ 32 ]','weapondata[ 64 ]');
@@ -16,7 +17,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0012');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0013');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -367,3 +368,102 @@ edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','menu->maxClients.WriteCvar();','
 edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','atoi( menu->maxClients.GetBuffer() ), cmd2','2, cmd2');
 
 edit(multi, 'L( "LAN game" ), L( "Set up the game on the local area network" ), PC_LAN_GAME, UI_CreateGame_Menu', 'L( "GameUI_GameMenu_CreateServer" ), L( "Choose an offline map" ), PC_CREATE_GAME, UI_CreateGame_Menu');
+
+
+const input = 'Xash3DS/engine/platform/ctr/in_ctr.c';
+edit(input, '#include "client.h"', '#include "client.h"\n#include "platform/ctr/cz_controls.h"');
+edit(input, '{ KEY_L, K_MOUSE2 }', '{ KEY_L, K_CTRL }');
+edit(input, '{ KEY_ZL, K_CTRL }', '{ KEY_ZL, K_MWHEELUP }');
+edit(input, "{ KEY_ZR, 'r' }", '{ KEY_ZR, K_MWHEELDOWN }');
+edit(input, 'case KEY_DLEFT: return K_LEFTARROW;', 'case KEY_DLEFT:\n\t\tcase KEY_L:\n\t\tcase KEY_ZL: return K_LEFTARROW;');
+edit(input, 'case KEY_DRIGHT: return K_RIGHTARROW;', 'case KEY_DRIGHT:\n\t\tcase KEY_R:\n\t\tcase KEY_ZR: return K_RIGHTARROW;');
+edit(input, 'return btnmap[index].key;\n}', `if (cls.key_dest == key_game)
+	{
+		if (btnmap[index].btn == KEY_DUP) return 'r';
+		if (btnmap[index].btn == KEY_DDOWN) return K_MOUSE2;
+	}
+	return btnmap[index].key;
+}`);
+edit(input, 'activeKeys[i] = CZMenuKey( i );', `if (cls.key_dest == key_game && cls.state == ca_active &&
+				(btnmap[i].btn == KEY_DLEFT || btnmap[i].btn == KEY_DRIGHT))
+			{
+				CZCS_AdjustHUD(btnmap[i].btn == KEY_DRIGHT ? 1 : -1);
+				activeKeys[i] = -1;
+				continue;
+			}
+			activeKeys[i] = CZMenuKey( i );`);
+edit(input, 'Key_Event( activeKeys[i] ? activeKeys[i] : btnmap[i].key, false );',
+    'if (activeKeys[i] >= 0) Key_Event( activeKeys[i] ? activeKeys[i] : btnmap[i].key, false );');
+edit(input,'if(touch.py < 42 && touch.py > 1)','if(CZUI_Gameplay() && touch.py < 42 && touch.py > 1)');
+edit(input,'hidScanInput();\n\thidTouchRead(&touch);', `int context = cls.disable_screen || (cls.state > ca_disconnected && cls.state < ca_active) ? 2 :
+		(cls.state == ca_active && cls.key_dest == key_game ? 1 : 0);
+	CZUI_SetContext(context);
+	hidScanInput();
+	hidTouchRead(&touch);`);
+edit('Xash3DS/engine/common/host.c','CZDiag_GraphicsReady();','CZDiag_GraphicsReady();\n\tCZUI_Loading("Starting Counter-Strike");');
+edit('Xash3DS/engine/common/host.c','#include "platform/ctr/cz_controls.h"','#include "platform/ctr/cz_controls.h"\n#include "platform/ctr/cz_touch_ui.h"');
+edit('Xash3DS/engine/server/sv_init.c','CZMem_Snapshot("map_begin",mapname,0);',
+    'CZUI_Loading(va("Loading map %.48s", mapname));\n\tCZMem_Snapshot("map_begin",mapname,0);');
+edit('Xash3DS/engine/server/sv_init.c','#include "keydefs.h"','#include "keydefs.h"\n#include "platform/ctr/cz_touch_ui.h"');
+edit('Xash3DS/engine/client/cl_main.c','#include "client.h"','#include "client.h"\n#include "platform/ctr/cz_touch_ui.h"');
+edit('Xash3DS/engine/client/cl_main.c','void CL_PrepSound( void )\n{','void CL_PrepSound( void )\n{\n\tCZUI_Loading("Preparing map audio");');
+edit('Xash3DS/engine/client/cl_main.c','void CL_PrepVideo( void )\n{','void CL_PrepVideo( void )\n{\n\tCZUI_Loading("Preparing map graphics");');
+edit('Xash3DS/engine/client/cl_main.c','CVAR_ARCHIVE|CVAR_LATCH, "scale hud','CVAR_ARCHIVE, "scale hud');
+edit('csclient/cl_dll/hud/hud_redraw.cpp','void CHud::Think(void)\n{', `void CHud::Think(void)
+{
+	float scale = CVAR_GET_FLOAT("hud_scale");
+	if (scale >= 0.30f && scale <= 0.625f && scale != m_flScale)
+	{
+		m_flScale = scale;
+		GetScreenInfo(&m_scrinfo);
+	}`);
+
+edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','void Reload( void ) override;',
+    'void Reload( void ) override;\n\tbool KeyDown(int key) override;\n\tbool KeyUp(int key) override;');
+edit('Xash3DS/mainui_3ds/menus/CreateGame.cpp','void CMenuCreateGame::Reload( void )',
+`bool CMenuCreateGame::KeyDown(int key)
+{
+	if (msgBox.IsVisible() || (key != K_LEFTARROW && key != K_RIGHTARROW))
+		return CMenuFramework::KeyDown(key);
+	CMenuBaseItem *current = ItemAtCursor();
+	int section = current == &mapsList ? 2 :
+		(current == &hostName || current == &maxClients || current == &password ? 1 : 0);
+	section = (section + (key == K_RIGHTARROW ? 1 : 2)) % 3;
+	if (section == 0) SetCursorToItem(*done);
+	if (section == 1) SetCursorToItem(hostName);
+	if (section == 2) SetCursorToItem(mapsList);
+	return true;
+}
+bool CMenuCreateGame::KeyUp(int key)
+{
+	if (!msgBox.IsVisible() && (key == K_LEFTARROW || key == K_RIGHTARROW)) return true;
+	return CMenuFramework::KeyUp(key);
+}
+
+void CMenuCreateGame::Reload( void )`);
+
+// An overview is optional. The spectator code already renders an unknown-map
+// fallback for NULL. Reject oversized overview images before palette or pixels.
+edit('Xash3DS/engine/common/imagelib/img_bmp.c','#include "imagelib.h"',
+    '#include "imagelib.h"\n#include "platform/ctr/cz3ds_diag.h"');
+edit('Xash3DS/engine/common/imagelib/img_bmp.c','// special hack for loading qfont',
+`if (host.overview_loading && (size_t)image.width * image.height > 262144)
+	{
+		CZDiag_Log("phase=overview_skipped name=%.96s width=%d height=%d", name, image.width, image.height);
+		return false;
+	}
+
+	// special hack for loading qfont`);
+
+
+edit('Xash3DS/engine/client/cl_events.c','#include "event_flags.h"','#include "event_flags.h"\n#include "platform/ctr/cz_memory_diag.h"');
+edit('Xash3DS/engine/client/cl_events.c','ev->func( &ei->args );', `double started = Sys_DoubleTime();
+				ev->func( &ei->args );
+				CZPerf_Record(0, cl.event_precache[ei->index], Sys_DoubleTime() - started);`);
+edit('Xash3DS/engine/client/s_load.c','#include "sound.h"','#include "sound.h"\n#include "platform/ctr/cz_memory_diag.h"');
+edit('Xash3DS/engine/client/s_load.c','if( Q_stricmp( sfx->name, "*default" ))',
+    'double started = Sys_DoubleTime();\n\tif( Q_stricmp( sfx->name, "*default" ))');
+edit('Xash3DS/engine/client/s_load.c','sfx->cache = sc;',
+    'sfx->cache = sc;\n\tif (!s_registering && !Q_strnicmp(sfx->name, "weapons/", 8))\n\t\tCZPerf_Record(1, sfx->name, Sys_DoubleTime() - started);');
+edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','#include "cz_build_id.h"','#include "cz_build_id.h"\n#include "cz_memory_diag.h"');
+edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','last_tick=now;','last_tick=now;\n    CZPerf_Report();');

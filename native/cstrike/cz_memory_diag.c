@@ -21,3 +21,28 @@ void CZMem_GpuFailure(size_t bytes, const char *stage)
     // Sys_Error normally exits after START. Keep failure nonreturning even on reentry.
     exit(1);
 }
+
+typedef struct
+{
+    char name[80];
+    double seconds;
+} CZPerfSample;
+static CZPerfSample eventPeak, audioPeak;
+static int perfDirty;
+static unsigned perfReports;
+void CZPerf_Record(int audio, const char *name, double seconds)
+{
+    CZPerfSample *sample = audio ? &audioPeak : &eventPeak;
+    if (seconds <= 0.010 || seconds <= sample->seconds) return;
+    sample->seconds = seconds;
+    Q_strncpy(sample->name, name, sizeof(sample->name));
+    perfDirty = 1;
+}
+void CZPerf_Report(void)
+{
+    if (!perfDirty || perfReports >= 8) return;
+    perfDirty = 0;
+    perfReports++;
+    CZDiag_Log("phase=weapon_timing event=%s event_ms=%.2f sound=%s sound_ms=%.2f",
+        eventPeak.name, eventPeak.seconds * 1000.0, audioPeak.name, audioPeak.seconds * 1000.0);
+}
