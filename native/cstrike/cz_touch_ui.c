@@ -279,7 +279,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
             if (!CZCS_Custom()) {
                 Label(p,16,94,285,"ZL / ZR    Cycle equipment",PAPER);
                 Label(p,16,119,285,"R Fire     L Crouch     X Jump",PAPER);
-                Label(p,16,142,285,"B Buy      Y Reload     A Use",PAPER);
+                Label(p,16,142,285,"B Buy      Y Reload     A Fire",PAPER);
             } else {
                 Label(p,16,94,285,"Custom controls",PAPER);
             }
@@ -308,7 +308,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
             }
         }
     } else {
-        Heading(p, loading[0] ? "Counter-Strike   /   Loading" : "Counter-Strike",0);
+        Heading(p, loading[0] ? "Counter-Strike - Loading" : "Counter-Strike",0);
         if (!keyboard) {
             Frame(p,8,38,304,166,WELL,SHADE,LIGHT);
             Label(p,21,54,273,loading[0] ? "Loading" : "Play locally",GOLD);

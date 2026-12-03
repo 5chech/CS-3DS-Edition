@@ -20,7 +20,7 @@ static const struct { const char *label; int key; } actions[] = {
     {"Next", K_MWHEELDOWN}, {"Reload", 'r'}, {"Secondary", K_MOUSE2}, {"Buy", 'b'}
 };
 static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
-    {"A", "cz_key_a", 10, 2}, {"B", "cz_key_b", 11, 10},
+    {"A", "cz_key_a", 10, 4}, {"B", "cz_key_b", 11, 10},
     {"X", "cz_key_x", 12, 1}, {"Y", "cz_key_y", 13, 8},
     {"L", "cz_key_l", 6, 5}, {"R", "cz_key_r", 7, 4},
     {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},

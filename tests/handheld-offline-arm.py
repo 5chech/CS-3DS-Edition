@@ -80,12 +80,12 @@ assert abs(float(cvstring("cz_radar_size")) - .525) < 1e-5
 assert abs(float(cvstring("hud_scale")) - .600) < 1e-5
 call("CZCS_ToggleProfile")
 call("CZCS_NextAction",0)
-assert arm["string"](call("CZCS_ActionLabel",0)) == "Light"
-assert call("CZCS_GameKey",10,13) == 102
+assert arm["string"](call("CZCS_ActionLabel",0)) == "Crouch"
+assert call("CZCS_GameKey",10,13) == 133
 call("CZCS_ToggleProfile")
 assert call("CZCS_GameKey",10,13) == 13
 call("CZCS_ToggleProfile")
-assert call("CZCS_GameKey",10,13) == 102
+assert call("CZCS_GameKey",10,13) == 133
 call("CZCS_ApplyDefaults")
 assert float(cvstring("cl_showfps")) == 0
 
