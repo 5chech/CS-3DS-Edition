@@ -9,6 +9,7 @@ void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping,
 void CZUI_ScoreEnd(void);
 void CZUI_SetContext(int context);
 int CZUI_Gameplay(void);
+int CZUI_KeyboardHit(int x, int y, int keyboard);
 void CZUI_Loading(const char *message);
 void CZUI_SetMenu(int slots, const char *text, int isBuy);
 void CZUI_ClearMenu(void);

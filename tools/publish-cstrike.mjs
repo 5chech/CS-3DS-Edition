@@ -9,7 +9,7 @@ if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(ro
 function check(script,args){const r=spawnSync(process.execPath,[script,root,...args],{encoding:'utf8',maxBuffer:4*1024*1024});if(r.error||r.status)throw Error(r.error?.message||r.stderr||r.stdout);console.log(r.stdout.trim());}
 check('tools/check-cstrike-abi.mjs',[]);check('tools/publish-baseline.mjs',['--audit-only']);
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-if(!read('Xash3DS/engine/common/launcher.c').includes('"-game","cstrike"')||!read('Xash3DS/engine/platform/ctr/cz_build_id.h').includes('cs-0017'))throw Error('CS startup/build identity not configured');
+if(!read('Xash3DS/engine/common/launcher.c').includes('"-game","cstrike"')||!read('Xash3DS/engine/platform/ctr/cz_build_id.h').includes('cs-0018'))throw Error('CS startup/build identity not configured');
 const launcherSource = read('Xash3DS/engine/common/launcher.c');
 const argumentText = /baseline_args\[\] = \{([^}]+)\}/s.exec(launcherSource)?.[1] ?? '';
 const argumentsList = [...argumentText.matchAll(/"([^"]*)"/g)].map(match => match[1]);
@@ -27,7 +27,7 @@ if(dumped.status||!fs.existsSync(heapFile))throw Error('Cannot verify compiled h
 const heapBytes=fs.readFileSync(heapFile);
 if(heapBytes.length!==4||heapBytes.readUInt32LE()!==28*1024*1024)throw Error('Compiled CS heap profile differs from 28 MiB');
 const binary=fs.readFileSync(path.join(root,'Xash3DS/cz3ds.3dsx'));
-for (const marker of ['cs-0017', 'phase=client_entities_reserved', 'phase=client_entities_ready', 'dll_file_alloc_failed', 'phase=indexed_slot', 'phase=wad_mount', 'phase=cs_bindings', 'phase=touch_key', 'phase=cs_controls_ready', 'phase=cs_rules', 'phase=bottom_menu_select', 'phase=tga_decode', 'phase=shared_player_model', 'phase=overview_skipped', 'phase=hud_scale', 'phase=weapon_timing', 'phase=local_history', 'phase=overview_header_skipped', 'phase=active_weapon', 'cz_radar_size']) {
+for (const marker of ['cs-0018', 'phase=client_entities_reserved', 'phase=client_entities_ready', 'dll_file_alloc_failed', 'phase=indexed_slot', 'phase=wad_mount', 'phase=cs_bindings', 'phase=touch_key', 'phase=cs_controls_ready', 'phase=cs_rules', 'phase=bottom_menu_select', 'phase=tga_decode', 'phase=shared_player_model', 'phase=overview_skipped', 'phase=hud_scale', 'phase=weapon_timing', 'phase=local_history', 'phase=overview_header_skipped', 'phase=active_weapon', 'cz_radar_size']) {
     if (!binary.includes(Buffer.from(marker))) throw Error('Missing compiled CS marker: '+marker);
 }
 if(process.argv.includes('--audit-only'))process.exit(0);
@@ -48,7 +48,7 @@ gameDataMiB=(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>
  const previous='dist/cstrike-2026-12-01T11-10-10-771Z';
  const original=fs.readFileSync(path.join(previous,'game-data-manifest.json'));
  fs.writeFileSync(path.join(staging,'required-game-data-manifest.json'),original);
- dataRequirement={sourceBuild:previous,assetManifestSha256:hash(original),note:'Reuse the previously uploaded cstrike and valve folders. No game-data changes in cs-0017.'};
+ dataRequirement={sourceBuild:previous,assetManifestSha256:hash(original),note:'Reuse the previously uploaded cstrike and valve folders. No game-data changes in cs-0018.'};
 }
 
 const botFiles=['BotProfile.db','BotChatter.db','maps/de_dust2.nav'];
@@ -65,7 +65,7 @@ const configFiles=['tools/prepare-cstrike.mjs','tools/configure-cstrike.mjs','to
 const compiler=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-gcc.exe',['--version'],{encoding:'utf8'});
 const packages=spawnSync('C:/devkitPro/msys2/usr/bin/pacman.exe',['-Q'],{encoding:'utf8',env:{...process.env,PATH:'C:/devkitPro/msys2/usr/bin;'+process.env.PATH}});
 if(compiler.status||packages.status)throw Error('Toolchain metadata unavailable');
-const manifest={schema:1,kind:'Counter-Strike handheld controls and Dust II bot pilot',buildId:'cs-0017',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cz3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,memoryExperiment:{linearHeapBytes:28*1024*1024,offlineHistoryFrames:16,originalMultiplayerHistoryFrames:128,offlinePacketHistoryBytesSaved:7311360,optionalOverviewMaxPixels:262144,clientEntityReservation:"GI->max_edicts before map precache",indexedScratchPayloadBytes:1048576,dllFileSingleBuffer:true,studioLogLimit:256,hardwareValidated:false},requiresExistingValveData:true,gameDataMiB,dataRequirement};
+const manifest={schema:1,kind:'Counter-Strike handheld controls and Dust II bot pilot',buildId:'cs-0018',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cz3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,memoryExperiment:{linearHeapBytes:28*1024*1024,offlineHistoryFrames:16,originalMultiplayerHistoryFrames:128,offlinePacketHistoryBytesSaved:7311360,optionalOverviewMaxPixels:262144,clientEntityReservation:"GI->max_edicts before map precache",indexedScratchPayloadBytes:1048576,dllFileSingleBuffer:true,studioLogLimit:256,hardwareValidated:false},requiresExistingValveData:true,gameDataMiB,dataRequirement};
 fs.writeFileSync(path.join(staging,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(staging,'game-data-manifest.json'),JSON.stringify({files,looseWads:loose,botFiles:botEntries,botPakSha256:hash(fs.readFileSync(botPak))},null,2)+'\n');
 fs.copyFileSync('docs/CSTRIKE_TEST.md',path.join(staging,'TESTING.md'));

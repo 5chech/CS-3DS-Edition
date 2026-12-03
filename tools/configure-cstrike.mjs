@@ -17,7 +17,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-noip","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0017');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0018');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -742,3 +742,5 @@ edit('csclient/cl_dll/hud/hud_redraw.cpp','int CHud :: Redraw( float flTime, int
     'int CHud :: Redraw( float flTime, int intermission )\n{\n static float nextScore;\n if (flTime >= nextScore || flTime < nextScore - 1.0f) {\n  nextScore = flTime + 0.5f;\n  CZUI_ScoreBegin();\n  for (int i=1; i<=MAX_PLAYERS; ++i) {\n   hud_player_info_t info = {};\n   gEngfuncs.pfnGetPlayerInfo(i, &info);\n   CZUI_ScoreRow(i, info.name, g_PlayerExtraInfo[i].frags, g_PlayerExtraInfo[i].deaths, info.ping, g_PlayerExtraInfo[i].teamnumber);\n  }\n  CZUI_ScoreEnd();\n }');
 
 edit(input,'touch.py > 213 && touch.px > 108 && touch.px < 212','touch.py > 213 && touch.px >= 117 && touch.px < 204');
+
+edit(input,'touch.py > 213 && touch.px >= 117 && touch.px < 204','CZUI_KeyboardHit(touch.px, touch.py, keyboard_enabled)');

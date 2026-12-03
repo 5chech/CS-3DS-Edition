@@ -122,6 +122,8 @@ def save(name):
 hook("gfxGetFramebuffer",lambda:fb)
 hook("gfxFlushBuffers",lambda:0)
 hook("FS_FileExists",lambda:0)
+customProfile=0
+hook("CZCS_Custom",lambda:customProfile)
 backlight=[]
 hook("gspLcdInit",lambda:0)
 hook("gspLcdExit",lambda:0)
@@ -138,6 +140,11 @@ for _ in range(5): call("CZUI_PanelTouch",280,90)
 for _ in range(5): call("CZUI_PanelTouch",280,125)
 call("CZUI_PanelTouch",160,165)
 assert "maxplayers 6;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
+# Gap between minus and plus must consume touch without changing either value.
+call("CZUI_PanelTouch",264,90)
+call("CZUI_PanelTouch",264,125)
+call("CZUI_PanelTouch",160,165)
+assert "maxplayers 6;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
 for _ in range(5): call("CZUI_PanelTouch",240,90)
 for _ in range(5): call("CZUI_PanelTouch",240,125)
 call("CZUI_PanelTouch",160,165)
@@ -148,9 +155,13 @@ save("bottom-menu.png")
 assert call("CZUI_PanelTouch",40,225)==1
 draw()
 save("bottom-settings.png")
-assert call("CZUI_PanelTouch",112,39)==1
+assert call("CZUI_PanelTouch",200,39)==1
 draw()
 save("bottom-controls.png")
+customProfile=1
+draw()
+save("bottom-custom-controls.png")
+customProfile=0
 assert call("CZUI_PanelTouch",250,225)==1
 draw()
 
@@ -165,7 +176,22 @@ call("CZUI_ScoreBegin")
 for i in range(32): call("CZUI_ScoreRow",i,text("Player "+str(i)),i,i//2,25,1+i%2)
 call("CZUI_ScoreEnd")
 draw()
+save("bottom-score-stress.png")
+call("CZUI_ScoreBegin")
+for i,name in enumerate(["Player", "Alpha", "Bravo", "Charlie", "Delta", "Long name for clipping test"]):
+    call("CZUI_ScoreRow",i,text(name),i*2,i,25+i,2 if i<3 else 1)
+call("CZUI_ScoreEnd")
+assert call("CZUI_Dirty")==1
+draw()
 save("bottom-main.png")
+before=bytes(cpu.mem_read(fb,320*240*2))
+call("CZUI_ScoreBegin")
+for i,name in enumerate(["Player", "Alpha", "Bravo", "Charlie", "Delta", "Long name for clipping test"]):
+    call("CZUI_ScoreRow",i,text(name),i*2+1,i,25+i,2 if i<3 else 1)
+call("CZUI_ScoreEnd")
+assert call("CZUI_Dirty")==1
+draw()
+assert bytes(cpu.mem_read(fb,320*240*2))!=before
 assert call("CZUI_PanelTouch",250,220)==1
 draw()
 assert not any(cpu.mem_read(fb,320*240*2))
@@ -176,16 +202,26 @@ save("bottom-quit.png")
 assert call("CZUI_PanelTouch",100,175)==1 and not commands
 assert call("CZUI_PanelTouch",275,20)==1
 assert call("CZUI_PanelTouch",100,60)==1 and commands.pop()=="endgame;wait;menu_main\n"
+assert call("CZUI_PanelTouch",275,20)==1
+assert call("CZUI_PanelTouch",100,120)==1 and commands.pop()=="quit\n"
 call("CZUI_SetMenu",19,text("Choose team\n1. Terrorist\n2. CT\n5. Auto select"),0)
 draw()
-call("CZUI_Touch",50,80)
+save("bottom-team.png")
+call("CZUI_Touch",50,170)
 assert commands.pop()=="slot5\n"
+call("CZUI_SetMenu",127,text("1. One\n2. Two\n3. Three\n4. Four\n5. Five\n6. Six\n7. Seven"),0)
+call("CZUI_Touch",160,45)
+assert commands==[]
+call("CZUI_Touch",250,190)
+assert commands.pop()=="slot7\n"
 menu="\\yBuy equipment\n\n\\w1. Pistols\n2. Shotguns\n3. SMG\n4. Rifles\n5. Machine gun\n6. Primary ammo\n7. Secondary ammo\n8. Equipment\n9. Unavailable\n0. Exit"
 call("CZUI_SetMenu",1023,text(menu),0)
 assert call("CZUI_HasMenu")==1
 draw()
 save("bottom-buy.png")
 call("CZUI_SetMenu",767,text(menu),1)
+draw()
+save("bottom-autobuy.png")
 assert call("CZUI_PanelTouch",270,12)==1 and commands.pop()=="slot10;autobuy\n"
 titles=Path("Half-Life/cstrike/titles.txt").read_text()
 equipment=re.search(r"(?m)^CT_BuyItem\s*\{([^}]+)\}",titles)[1]
@@ -207,6 +243,10 @@ draw()
 cpu.mem_write(fb,b"\xbe"* (320*240*2))
 draw(1)
 assert cpu.mem_read(fb+2*(100*240+139),2)==b"\xbe"*2
+overlay=elf.parent/"engine/platform/ctr/assets/keyboardOverlay.bin"
+cpu.mem_write(fb,overlay.read_bytes())
+draw(1)
+save("bottom-keyboard.png")
 print("PASS: rules selection, bottom menu/font rendering, framebuffer bounds, valid/disabled/exit touch choices and keyboard preservation")
 
 # Verify that the linked CS HUD bridge actually supplies and expires the native menu.

@@ -31,7 +31,7 @@ static int blanked;
 static int backlightOff;
 static int teamSize = 1, difficulty;
 static const char *difficulties[] = {"Easy", "Normal", "Hard", "Expert"};
-typedef struct { char name[25]; int kills, deaths, ping, team; } Score;
+typedef struct { char name[33]; int kills, deaths, ping, team; } Score;
 static Score scores[32], pending[32];
 static int scoreCount, pendingCount;
 void CZUI_ScoreBegin(void) { pendingCount = 0; }
@@ -40,7 +40,7 @@ void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping,
     if (!name || !name[0] || pendingCount >= 32) return;
     Score *s = &pending[pendingCount++];
     memset(s, 0, sizeof(*s));
-    snprintf(s->name, sizeof(s->name), "%.24s", name);
+    snprintf(s->name, sizeof(s->name), "%.32s", name);
     s->kills = kills; s->deaths = deaths; s->ping = ping; s->team = team;
 }
 void CZUI_ScoreEnd(void)
@@ -94,7 +94,7 @@ void CZUI_Loading(const char *message)
 }
 static char menuText[1024];
 static char title[40];
-static char options[10][19];
+static char options[10][40];
 static char costs[10][12];
 
 static void ParseMenu(void)
@@ -216,6 +216,36 @@ static int Label(uint16_t *p, int x, int y, int width, const char *s, uint16_t c
     return x;
 }
 
+static int TextWidth(const char *s)
+{
+    const ConsoleFont *font = &consoleGetDefault()->font;
+    int width = 0;
+    while (*s) {
+        int code = (unsigned char)*s++ - font->asciiOffset;
+        if (code < 0 || code >= font->numChars) continue;
+        const uint8_t *glyph = font->gfx + code * 8;
+        int mask = 0;
+        for (int r=0; r<8; ++r) mask |= glyph[r];
+        if (!mask) { width += 4; continue; }
+        int left=0, right=7;
+        while (!(mask & (0x80 >> left))) ++left;
+        while (!(mask & (0x80 >> right))) --right;
+        width += right-left+2;
+    }
+    return width;
+}
+static void FitLabel(uint16_t *p, int x, int y, int width, const char *s, uint16_t color)
+{
+    char fitted[64];
+    snprintf(fitted,sizeof(fitted),"%.60s",s);
+    if (TextWidth(fitted) > width) {
+        int count = strlen(fitted);
+        while (count && TextWidth(fitted) + TextWidth("...") > width) fitted[--count] = 0;
+        strcat(fitted,"...");
+    }
+    Label(p,x,y,width,fitted,color);
+}
+
 static void Button(uint16_t *p, int x, int y, int w, int h, const char *s, int game, int selected)
 {
     Frame(p, x,y,w,h, game ? PANEL : selected ? WELL : STEAM,
@@ -230,7 +260,7 @@ static void Heading(uint16_t *p, const char *name, int game)
     uint16_t line = game ? AMBER : GOLD;
     Rect(p, 8,12,5,2,line); Rect(p, 17,12,5,2,line);
     Rect(p, 14,6,2,5,line); Rect(p, 14,15,2,5,line);
-    Label(p, 28,9,282,name,game ? AMBER : PAPER);
+    Label(p, 28,9,(game && buyMenu && !page) ? 177 : 282,name,game ? AMBER : PAPER);
     Rect(p, 0,25,320,1,game ? BRASS : SHADE);
 }
 
@@ -238,8 +268,8 @@ static void DrawSettings(uint16_t *p)
 {
     char text[50];
     Heading(p, "Handheld options", 0);
-    Button(p,8,30,83,22,"Display",0,page==PAGE_DISPLAY);
-    Button(p,92,30,96,22,"Controls",0,page==PAGE_CONTROLS);
+    Button(p,8,30,148,22,"Display",0,page==PAGE_DISPLAY);
+    Button(p,164,30,148,22,"Controls",0,page==PAGE_CONTROLS);
     Frame(p,7,51,306,158,STEAM,LIGHT,SHADE);
     if (page == PAGE_DISPLAY) {
         const char *names[] = {"Frame counter","HUD scale","Radar scale"};
@@ -275,6 +305,19 @@ static int MenuSlotAt(int index)
     return -1;
 }
 
+static void MenuGeometry(int index, int *x, int *y, int *w, int *h)
+{
+    int count = 0;
+    while (count < 10 && MenuSlotAt(count) >= 0) ++count;
+    int columns = count > 5 ? 2 : 1;
+    int rows = (count + columns - 1) / columns;
+    if (!rows) rows = 1;
+    *h = (180 - (rows - 1) * 4) / rows;
+    *x = 4 + (index % columns) * 160;
+    *y = 28 + (index / columns) * (*h + 4);
+    *w = columns == 1 || (index == count - 1 && count % 2) ? 312 : 152;
+}
+
 void CZUI_Draw(uint16_t *p, int keyboard)
 {
     if (blanked) {
@@ -283,6 +326,15 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         return;
     }
     int game = gameplay && !page;
+    if (keyboard) {
+        Rect(p,0,0,320,59,gameplay ? INK : STEAM);
+        Heading(p,"Touch keyboard",gameplay);
+        Rect(p,0,213,320,27,gameplay ? INK : STEAM);
+        Label(p,12,223,196,"Hide keys to return",gameplay ? DIM : PAPER);
+        Button(p,220,214,88,25,"Hide keys",gameplay,0);
+        dirty=0;
+        return;
+    }
     if (!keyboard) Rect(p,0,0,320,240,(game || page == PAGE_QUIT) ? INK : STEAM);
     if (!keyboard && page == PAGE_QUIT) {
         Heading(p,"Leave match",1);
@@ -298,7 +350,9 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         if (!keyboard) {
             Frame(p,4,48,312,158,PANEL,BRASS,BRASS);
             Label(p,12,58,180,"SCOREBOARD",AMBER);
-            Label(p,189,58,118,"K    D   PING",DIM);
+            Label(p,190,58,30,"K",DIM);
+            Label(p,225,58,30,"D",DIM);
+            Label(p,266,58,42,"PING",DIM);
             Rect(p,10,73,300,1,BRASS);
             int row = 0;
             for (int team = 2; team >= 0; --team) {
@@ -306,9 +360,9 @@ void CZUI_Draw(uint16_t *p, int keyboard)
                     const Score *s = &scores[i];
                     if ((s->team == 1 || s->team == 2 ? s->team : 0) != team) continue;
                     int y = 82 + row++ * 19;
-                    char name[30], value[16];
-                    snprintf(name,sizeof(name),"%s %.21s",team==2 ? "CT" : team==1 ? "T " : "--",s->name);
-                    Label(p,12,y,170,name,team==2 ? PAPER : AMBER);
+                    char name[40], value[16];
+                    snprintf(name,sizeof(name),"%s %s",team==2 ? "CT" : team==1 ? "T " : "--",s->name);
+                    FitLabel(p,12,y,170,name,team==2 ? PAPER : team==1 ? AMBER : DIM);
                     snprintf(value,sizeof(value),"%d",s->kills); Label(p,190,y,30,value,PAPER);
                     snprintf(value,sizeof(value),"%d",s->deaths); Label(p,225,y,30,value,PAPER);
                     snprintf(value,sizeof(value),"%d",s->ping); Label(p,266,y,42,value,DIM);
@@ -322,19 +376,20 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         for (int index=0;index<10;index++) {
             int i = MenuSlotAt(index);
             if (i < 0) break;
-            int x=4+(index%2)*160, y=28+(index/2)*36;
+            int x,y,w,h;
+            MenuGeometry(index,&x,&y,&w,&h);
             int active = menuSlots & (1<<i);
             if (!active && !options[i][0]) continue;
-            Frame(p,x,y,152,32,PANEL,active ? BRASS : PANEL,active ? BRASS : PANEL);
+            Frame(p,x,y,w,h,PANEL,active ? BRASS : PANEL,active ? BRASS : PANEL);
             char number[3] = {(char)('0'+(i+1)%10),0};
-            Label(p,x+6,y+12,10,number,active ? AMBER : DIM);
-            Rect(p,x+18,y+5,1,22,BRASS);
-            Label(p,x+23,y+(costs[i][0]?5:12),126,
+            Label(p,x+6,y+(h-8)/2,10,number,active ? AMBER : DIM);
+            Rect(p,x+18,y+5,1,h-10,BRASS);
+            FitLabel(p,x+23,y+(h-(costs[i][0]?22:8))/2,w-27,
                 options[i][0] ? options[i] : (i==9 ? "Close" : "Select"),active ? AMBER : DIM);
             if (costs[i][0]) {
                 char price[18];
                 snprintf(price,sizeof(price),"%s%s", costs[i][0]=='$' ? "" : "$",costs[i]);
-                Label(p,x+23,y+19,124,price,active ? PAPER : DIM);
+                Label(p,x+23,y+(h-22)/2+14,w-27,price,active ? PAPER : DIM);
             }
         }
     } else {
@@ -349,12 +404,12 @@ void CZUI_Draw(uint16_t *p, int keyboard)
                 char value[64];
                 snprintf(value,sizeof(value),"Team size: %d vs %d",teamSize,teamSize);
                 Button(p,12,79,200,29,value,0,0);
-                Button(p,220,79,36,29,"-",0,0);
-                Button(p,264,79,44,29,"+",0,0);
+                Button(p,220,79,40,29,"-",0,0);
+                Button(p,268,79,40,29,"+",0,0);
                 snprintf(value,sizeof(value),"Difficulty: %s",difficulties[difficulty]);
                 Button(p,12,114,200,29,value,0,0);
-                Button(p,220,114,36,29,"-",0,0);
-                Button(p,264,114,44,29,"+",0,0);
+                Button(p,220,114,40,29,"-",0,0);
+                Button(p,268,114,40,29,"+",0,0);
                 if (FS_FileExists("maps/de_dust2.nav", true))
                     Button(p,12,150,296,31,"Start bot match - Dust II",0,0);
                 Label(p,20,192,280,"Local LAN play - coming later",DIM);
@@ -362,9 +417,9 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         }
     }
     if ((!page || keyboard) && !loading[0]) {
-        if (!keyboard) Button(p,3,214,100,25,"Options",game,0);
-        Button(p,117,214,87,25,keyboard ? "Hide keys" : "Keyboard",game,0);
-        if (!keyboard && game) Button(p,217,214,100,25,"Backlight",game,0);
+        Button(p,game ? 4 : 12,214,game ? 100 : 200,25,"Options",game,0);
+        Button(p,game ? 116 : 220,214,88,25,"Keyboard",game,0);
+        if (game) Button(p,216,214,100,25,"Backlight",game,0);
     }
     dirty=0;
 }
@@ -372,6 +427,12 @@ void CZUI_Draw(uint16_t *p, int keyboard)
 static int Hit(int x,int y,int left,int top,int w,int h)
 {
     return x>=left && x<left+w && y>=top && y<top+h;
+}
+
+int CZUI_KeyboardHit(int x, int y, int keyboard)
+{
+    if (loading[0] || page) return 0;
+    return Hit(x,y,(!gameplay || keyboard) ? 220 : 116,214,88,25);
 }
 
 int CZUI_PanelTouch(int x, int y)
@@ -386,7 +447,7 @@ int CZUI_PanelTouch(int x, int y)
         return 1;
     }
     if (!page) {
-        if (gameplay && Hit(x,y,217,214,100,25)) { Blank(); return 1; }
+        if (gameplay && Hit(x,y,216,214,100,25)) { Blank(); return 1; }
         if (gameplay && buyMenu && Hit(x,y,213,2,103,21)) {
             Cbuf_AddText("slot10;autobuy\n");
             CZUI_ClearMenu();
@@ -398,11 +459,11 @@ int CZUI_PanelTouch(int x, int y)
             return 1;
         }
         if (!gameplay && Hit(x,y,12,79,296,29)) {
-            if (x < 220) return 1;
+            if (!Hit(x,y,220,79,40,29) && !Hit(x,y,268,79,40,29)) return 1;
             teamSize = bound(1,teamSize + (x < 260 ? -1 : 1),3); dirty = 1; return 1;
         }
         if (!gameplay && Hit(x,y,12,114,296,29)) {
-            if (x < 220) return 1;
+            if (!Hit(x,y,220,114,40,29) && !Hit(x,y,268,114,40,29)) return 1;
             difficulty = bound(0,difficulty + (x < 260 ? -1 : 1),3); dirty = 1; return 1;
         }
         if (!gameplay && Hit(x,y,12,150,296,31) && FS_FileExists("maps/de_dust2.nav", true)) {
@@ -414,12 +475,12 @@ int CZUI_PanelTouch(int x, int y)
             Cbuf_AddText(command); return 1;
         }
         if (!gameplay && Hit(x,y,12,40,296,31)) { Cbuf_AddText("menu_creategame\n"); return 1; }
-        if (Hit(x,y,3,214,100,25)) { page=PAGE_DISPLAY; dirty=1; return 1; }
+        if (Hit(x,y,gameplay ? 4 : 12,214,gameplay ? 100 : 200,25)) { page=PAGE_DISPLAY; dirty=1; return 1; }
         return 0;
     }
     if (Hit(x,y,224,214,80,25)) page=PAGE_MAIN;
-    else if (Hit(x,y,8,30,83,22)) page=PAGE_DISPLAY;
-    else if (Hit(x,y,92,30,96,22)) page=PAGE_CONTROLS;
+    else if (Hit(x,y,8,30,148,22)) page=PAGE_DISPLAY;
+    else if (Hit(x,y,164,30,148,22)) page=PAGE_CONTROLS;
     else if (page==PAGE_DISPLAY) {
         if (Hit(x,y,158,60,138,30)) CZCS_ToggleFPS();
         for (int i=0;i<2;i++) {
@@ -439,9 +500,12 @@ int CZUI_PanelTouch(int x, int y)
 void CZUI_Touch(int x, int y)
 {
     if (!gameplay || !menuSlots || x < 0 || x >= 320 || y < 28 || y >= 208) return;
-    int row = (y - 28) / 36;
-    if ((y - 28) % 36 >= 32 || x % 160 < 4 || x % 160 >= 156) return;
-    int index = MenuSlotAt(row * 2 + x / 160);
+    int index = -1;
+    for (int i=0; i<10 && MenuSlotAt(i)>=0; ++i) {
+        int bx,by,bw,bh;
+        MenuGeometry(i,&bx,&by,&bw,&bh);
+        if (Hit(x,y,bx,by,bw,bh)) { index = MenuSlotAt(i); break; }
+    }
     if (index < 0 || !(menuSlots & (1 << index))) return;
     char command[24];
     snprintf(command, sizeof(command), "slot%d\n", index + 1);

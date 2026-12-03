@@ -95,3 +95,27 @@ frame(1<<20,mode=2,coords=(40,20))
 frame(new_up=1<<20,mode=2,coords=(40,20))
 assert events==[]
 print("PASS: menu arrows, cancel/confirm, key release after state changes and the two team touch buttons")
+
+# Exercise the actual contextual keyboard toggle through ctr_IN_Frame.
+def keyboard_on(): return cpu.mem_read(symbols["keyboard_enabled"],1) != b"\0"
+assert not keyboard_on()
+events.clear()
+frame(1<<20,mode=2,coords=(250,225))
+frame(new_up=1<<20,mode=2,coords=(250,225))
+assert keyboard_on() and not events
+frame(1<<20,mode=2,coords=(160,225))
+frame(new_up=1<<20,mode=2,coords=(160,225))
+assert keyboard_on() and not events
+frame(1<<20,mode=1,coords=(40,20))
+frame(new_up=1<<20,mode=1,coords=(40,20))
+assert keyboard_on() and not events
+frame(1<<20,mode=1,coords=(250,225))
+frame(new_up=1<<20,mode=1,coords=(250,225))
+assert not keyboard_on() and not events
+frame(1<<20,mode=1,coords=(160,225))
+frame(new_up=1<<20,mode=1,coords=(160,225))
+assert keyboard_on()
+frame(1<<20,mode=1,coords=(250,225))
+frame(new_up=1<<20,mode=1,coords=(250,225))
+assert not keyboard_on()
+print("PASS: real keyboard open/hide touch paths and inactive team buttons while typing")
