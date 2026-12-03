@@ -1,4 +1,5 @@
 #include "common.h"
+#include "mathlib.h"
 #include <3ds.h>
 #include <string.h>
 #include <stdio.h>
@@ -28,6 +29,27 @@ static int menuSlots;
 static int buyMenu;
 static int blanked;
 static int backlightOff;
+static int teamSize = 1, difficulty;
+static const char *difficulties[] = {"Easy", "Normal", "Hard", "Expert"};
+typedef struct { char name[25]; int kills, deaths, ping, team; } Score;
+static Score scores[32], pending[32];
+static int scoreCount, pendingCount;
+void CZUI_ScoreBegin(void) { pendingCount = 0; }
+void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team)
+{
+    if (!name || !name[0] || pendingCount >= 32) return;
+    Score *s = &pending[pendingCount++];
+    memset(s, 0, sizeof(*s));
+    snprintf(s->name, sizeof(s->name), "%.24s", name);
+    s->kills = kills; s->deaths = deaths; s->ping = ping; s->team = team;
+}
+void CZUI_ScoreEnd(void)
+{
+    if (scoreCount != pendingCount || memcmp(scores, pending, pendingCount * sizeof(Score))) {
+        memcpy(scores, pending, pendingCount * sizeof(Score));
+        scoreCount = pendingCount; dirty = 1;
+    }
+}
 
 int CZUI_Wake(void)
 {
@@ -203,7 +225,7 @@ static void Button(uint16_t *p, int x, int y, int w, int h, const char *s, int g
 
 static void Heading(uint16_t *p, const char *name, int game)
 {
-    Rect(p, 0,0,320,26, game ? INK : STEAM);
+    Rect(p, 0,0,320,26, (game || page == PAGE_QUIT) ? INK : STEAM);
     // Four sight ticks at native resolution, shared by the settings and match headers.
     uint16_t line = game ? AMBER : GOLD;
     Rect(p, 8,12,5,2,line); Rect(p, 17,12,5,2,line);
@@ -261,7 +283,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         return;
     }
     int game = gameplay && !page;
-    if (!keyboard) Rect(p,0,0,320,240,game ? INK : STEAM);
+    if (!keyboard) Rect(p,0,0,320,240,(game || page == PAGE_QUIT) ? INK : STEAM);
     if (!keyboard && page == PAGE_QUIT) {
         Heading(p,"Leave match",1);
         Button(p,12,51,296,42,"Return to main menu",1,0);
@@ -274,17 +296,25 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         Button(p,110,2,100,38,"T forces",1,0);
         Button(p,216,2,100,38,"Quit",1,0);
         if (!keyboard) {
-            Label(p,12,61,295,"MATCH CONTROLS",AMBER);
-            Rect(p,12,76,296,1,BRASS);
-            if (!CZCS_Custom()) {
-                Label(p,16,94,285,"ZL / ZR    Cycle equipment",PAPER);
-                Label(p,16,119,285,"R Fire     L Crouch     X Jump",PAPER);
-                Label(p,16,142,285,"B Buy      Y Reload     A Fire",PAPER);
-            } else {
-                Label(p,16,94,285,"Custom controls",PAPER);
+            Frame(p,4,48,312,158,PANEL,BRASS,BRASS);
+            Label(p,12,58,180,"SCOREBOARD",AMBER);
+            Label(p,189,58,118,"K    D   PING",DIM);
+            Rect(p,10,73,300,1,BRASS);
+            int row = 0;
+            for (int team = 2; team >= 0; --team) {
+                for (int i = 0; i < scoreCount && row < 6; ++i) {
+                    const Score *s = &scores[i];
+                    if ((s->team == 1 || s->team == 2 ? s->team : 0) != team) continue;
+                    int y = 82 + row++ * 19;
+                    char name[30], value[16];
+                    snprintf(name,sizeof(name),"%s %.21s",team==2 ? "CT" : team==1 ? "T " : "--",s->name);
+                    Label(p,12,y,170,name,team==2 ? PAPER : AMBER);
+                    snprintf(value,sizeof(value),"%d",s->kills); Label(p,190,y,30,value,PAPER);
+                    snprintf(value,sizeof(value),"%d",s->deaths); Label(p,225,y,30,value,PAPER);
+                    snprintf(value,sizeof(value),"%d",s->ping); Label(p,266,y,42,value,DIM);
+                }
             }
-            Label(p,16,163,290,"START   Game menu",DIM);
-            Label(p,16,183,290,"SELECT   Console",DIM);
+            if (!scoreCount) Label(p,12,95,290,"Waiting for player scores",DIM);
         }
     } else if (game) {
         Heading(p,title,1);
@@ -308,24 +338,33 @@ void CZUI_Draw(uint16_t *p, int keyboard)
             }
         }
     } else {
-        Heading(p, loading[0] ? "Counter-Strike - Loading" : "Counter-Strike",0);
+        Heading(p, loading[0] ? "Counter Strike - Loading" : "Counter Strike",0);
         if (!keyboard) {
-            Frame(p,8,38,304,166,WELL,SHADE,LIGHT);
-            Label(p,21,54,273,loading[0] ? "Loading" : "Play locally",GOLD);
-            Rect(p,20,73,280,1,SHADE);
-            if (loading[0]) Label(p,21,94,276,loading,PAPER);
-            else {
-                Button(p,20,85,280,38,"Create game",0,0);
-                Button(p,20,130,280,33,"Handheld options",0,0);
+            if (loading[0]) {
+                Frame(p,8,38,304,166,WELL,SHADE,LIGHT);
+                Label(p,21,54,273,"Loading",GOLD);
+                Label(p,21,94,276,loading,PAPER);
+            } else {
+                Button(p,12,40,296,31,"Create game / choose map",0,0);
+                char value[64];
+                snprintf(value,sizeof(value),"Team size: %d vs %d",teamSize,teamSize);
+                Button(p,12,79,200,29,value,0,0);
+                Button(p,220,79,36,29,"-",0,0);
+                Button(p,264,79,44,29,"+",0,0);
+                snprintf(value,sizeof(value),"Difficulty: %s",difficulties[difficulty]);
+                Button(p,12,114,200,29,value,0,0);
+                Button(p,220,114,36,29,"-",0,0);
+                Button(p,264,114,44,29,"+",0,0);
                 if (FS_FileExists("maps/de_dust2.nav", true))
-                    Button(p,20,168,280,32,"Dust II vs. one bot",0,0);
+                    Button(p,12,150,296,31,"Start bot match - Dust II",0,0);
+                Label(p,20,192,280,"Local LAN play - coming later",DIM);
             }
         }
     }
-    if (!page || keyboard) {
-        if (!keyboard && game) Button(p,3,214,100,25,"Options",1,0);
-        Button(p,109,214,103,25,keyboard ? "Hide keys" : "Keyboard",game,0);
-        if (!keyboard) Button(p,217,214,100,25,"Backlight",game,0);
+    if ((!page || keyboard) && !loading[0]) {
+        if (!keyboard) Button(p,3,214,100,25,"Options",game,0);
+        Button(p,117,214,87,25,keyboard ? "Hide keys" : "Keyboard",game,0);
+        if (!keyboard && game) Button(p,217,214,100,25,"Backlight",game,0);
     }
     dirty=0;
 }
@@ -337,7 +376,7 @@ static int Hit(int x,int y,int left,int top,int w,int h)
 
 int CZUI_PanelTouch(int x, int y)
 {
-    if (loading[0]) return 0;
+    if (loading[0]) return 1;
     if (page == PAGE_QUIT) {
         if (Hit(x,y,12,51,296,42)) Cbuf_AddText("endgame;wait;menu_main\n");
         else if (Hit(x,y,12,105,296,42)) Cbuf_AddText("quit\n");
@@ -347,7 +386,7 @@ int CZUI_PanelTouch(int x, int y)
         return 1;
     }
     if (!page) {
-        if (Hit(x,y,217,214,100,25)) { Blank(); return 1; }
+        if (gameplay && Hit(x,y,217,214,100,25)) { Blank(); return 1; }
         if (gameplay && buyMenu && Hit(x,y,213,2,103,21)) {
             Cbuf_AddText("slot10;autobuy\n");
             CZUI_ClearMenu();
@@ -358,17 +397,24 @@ int CZUI_PanelTouch(int x, int y)
             dirty = 1;
             return 1;
         }
-        if (!gameplay && Hit(x,y,20,168,280,32) &&
-            FS_FileExists("maps/de_dust2.nav", true)) {
-            Cbuf_AddText("endgame;menu_connectionprogress localserver;wait;wait;wait;"
-                "deathmatch 1;coop 0;sv_lan 1;maxplayers 2;set cz_bot_match 1;"
-                "latch;map de_dust2\n");
-            return 1;
+        if (!gameplay && Hit(x,y,12,79,296,29)) {
+            if (x < 220) return 1;
+            teamSize = bound(1,teamSize + (x < 260 ? -1 : 1),3); dirty = 1; return 1;
         }
-        if (!gameplay && Hit(x,y,20,85,280,38)) { Cbuf_AddText("menu_creategame\n"); return 1; }
-        if ((!gameplay && Hit(x,y,20,130,280,33)) || (gameplay && Hit(x,y,3,214,100,25))) {
-            page=PAGE_DISPLAY; dirty=1; return 1;
+        if (!gameplay && Hit(x,y,12,114,296,29)) {
+            if (x < 220) return 1;
+            difficulty = bound(0,difficulty + (x < 260 ? -1 : 1),3); dirty = 1; return 1;
         }
+        if (!gameplay && Hit(x,y,12,150,296,31) && FS_FileExists("maps/de_dust2.nav", true)) {
+            char command[320];
+            snprintf(command,sizeof(command),"endgame;menu_connectionprogress localserver;wait;wait;wait;"
+                "deathmatch 1;coop 0;sv_lan 1;maxplayers %d;set cz_bot_count %d;set cz_bot_level %d;set cz_bot_match 1;"
+                "latch;map de_dust2\n",teamSize*2,teamSize*2-1,difficulty);
+            CZDiag_Log("phase=bot_setup team_size=%d bots=%d difficulty=%d",teamSize,teamSize*2-1,difficulty);
+            Cbuf_AddText(command); return 1;
+        }
+        if (!gameplay && Hit(x,y,12,40,296,31)) { Cbuf_AddText("menu_creategame\n"); return 1; }
+        if (Hit(x,y,3,214,100,25)) { page=PAGE_DISPLAY; dirty=1; return 1; }
         return 0;
     }
     if (Hit(x,y,224,214,80,25)) page=PAGE_MAIN;

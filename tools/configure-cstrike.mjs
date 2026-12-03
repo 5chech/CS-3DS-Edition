@@ -17,7 +17,7 @@ edit('regamelite/dlls/client.cpp','baseline->maxs = player_maxs;','baseline->max
 console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-noip","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
-edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0016');
+edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0017');
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
@@ -714,9 +714,11 @@ edit(botManager, 'void CCSBotManager::ServerActivate()\n{', `void CCSBotManager:
 {
 	if (CVAR_GET_FLOAT("cz_bot_match") == 1) {
 		CVAR_SET_FLOAT("cz_bot_match", 0);
-		CVAR_SET_FLOAT("bot_quota", 1);
+		CVAR_SET_FLOAT("bot_quota", CVAR_GET_FLOAT("cz_bot_count") > 0 ? clamp((int)CVAR_GET_FLOAT("cz_bot_count"),1,5) : 1);
 		CVAR_SET_FLOAT("bot_auto_vacate", 0);
-		CVAR_SET_FLOAT("bot_difficulty", 0);
+		CVAR_SET_FLOAT("bot_difficulty", clamp((int)CVAR_GET_FLOAT("cz_bot_level"),0,3));
+		CVAR_SET_FLOAT("bot_join_after_player", 1);
+		CVAR_SET_FLOAT("bot_quota_match", 0);
 		CVAR_SET_STRING("bot_join_team", "any");
 		CVAR_SET_STRING("bot_chatter", "off");
 	}`);
@@ -733,3 +735,10 @@ edit('Xash3DS/engine/server/sv_game.c', '// only fakeclients allows\n\n\toldcl',
 
 edit("regamelite/game_shared/bot/nav_file.cpp","Q_sprintf(bspFilename, \"maps\\\\%s.bsp\", STRING(gpGlobals->mapname));","Q_sprintf(bspFilename, \"maps/%s.bsp\", STRING(gpGlobals->mapname));");
 edit("regamelite/game_shared/bot/nav_file.cpp","Q_sprintf(filename, \"maps\\\\%s.nav\", STRING(gpGlobals->mapname));","Q_sprintf(filename, \"maps/%s.nav\", STRING(gpGlobals->mapname));");
+
+// Publish real client score messages and engine ping/name information at 2 Hz.
+edit('csclient/cl_dll/hud/hud_redraw.cpp','#include "hud.h"','#include "hud.h"\n#include "cz_touch_ui.h"');
+edit('csclient/cl_dll/hud/hud_redraw.cpp','int CHud :: Redraw( float flTime, int intermission )\n{',
+    'int CHud :: Redraw( float flTime, int intermission )\n{\n static float nextScore;\n if (flTime >= nextScore || flTime < nextScore - 1.0f) {\n  nextScore = flTime + 0.5f;\n  CZUI_ScoreBegin();\n  for (int i=1; i<=MAX_PLAYERS; ++i) {\n   hud_player_info_t info = {};\n   gEngfuncs.pfnGetPlayerInfo(i, &info);\n   CZUI_ScoreRow(i, info.name, g_PlayerExtraInfo[i].frags, g_PlayerExtraInfo[i].deaths, info.ping, g_PlayerExtraInfo[i].teamnumber);\n  }\n  CZUI_ScoreEnd();\n }');
+
+edit(input,'touch.py > 213 && touch.px > 108 && touch.px < 212','touch.py > 213 && touch.px >= 117 && touch.px < 204');

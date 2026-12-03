@@ -4,6 +4,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+void CZUI_ScoreBegin(void);
+void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team);
+void CZUI_ScoreEnd(void);
 void CZUI_SetContext(int context);
 int CZUI_Gameplay(void);
 void CZUI_Loading(const char *message);

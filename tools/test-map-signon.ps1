@@ -6,6 +6,8 @@ param(
     [switch]$ExerciseMatch,
     [switch]$TraceSpawns,
     [switch]$ExerciseBot,
+    [ValidateSet(1,3,5)][int]$BotCount = 1,
+    [ValidateRange(0,3)][int]$BotDifficulty = 0,
     [string]$ThenMap,
     [switch]$RecreateServer,
     [int]$TimeoutSeconds = 100
@@ -53,6 +55,7 @@ try {
         }
         if ($ExerciseBot) {
             $scriptLines += 'set cz_bot_match 1'
+            $scriptLines += "maxplayers $($BotCount+1);latch;set cz_bot_count $BotCount;set cz_bot_level $BotDifficulty"
             $scriptLines += 'alias cz_patrol "cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle"'
             $botMatch = 'alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;+attack;cz_pause;-attack;+forward;cz_patrol;-forward;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_finish"'
             $scriptLines += $botMatch

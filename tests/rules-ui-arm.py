@@ -55,6 +55,7 @@ def hook(name,fn):hook_at(symbols[name],fn)
 def call(name,*args):
     for reg,v in zip(regs,args):cpu.reg_write(reg,v)
     cpu.reg_write(UC_ARM_REG_SP,stack)
+    for i,v in enumerate(args[4:]): put(stack+4*i,v)
     cpu.reg_write(UC_ARM_REG_LR,end)
     try:
         cpu.emu_start(symbols[name],end,count=20000000)
@@ -130,10 +131,21 @@ call("CZUI_Loading",text("Loading map de_dust2"))
 assert call("CZUI_Gameplay")==0
 draw()
 save("bottom-loading.png")
+assert call("CZUI_PanelTouch",160,225)==1 and not commands
 call("CZUI_SetContext",0)
+hook("FS_FileExists",lambda:1)
+for _ in range(5): call("CZUI_PanelTouch",280,90)
+for _ in range(5): call("CZUI_PanelTouch",280,125)
+call("CZUI_PanelTouch",160,165)
+assert "maxplayers 6;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
+for _ in range(5): call("CZUI_PanelTouch",240,90)
+for _ in range(5): call("CZUI_PanelTouch",240,125)
+call("CZUI_PanelTouch",160,165)
+assert "maxplayers 2;set cz_bot_count 1;set cz_bot_level 0;" in commands.pop()
+assert call("CZUI_PanelTouch",250,220)==0 and not backlight
 draw()
 save("bottom-menu.png")
-assert call("CZUI_PanelTouch",100,146)==1
+assert call("CZUI_PanelTouch",40,225)==1
 draw()
 save("bottom-settings.png")
 assert call("CZUI_PanelTouch",112,39)==1
@@ -148,6 +160,10 @@ call("CZUI_Touch",50,45)
 assert commands==[]
 call("CZUI_SetContext",1)
 call("CZUI_ClearMenu")
+draw()
+call("CZUI_ScoreBegin")
+for i in range(32): call("CZUI_ScoreRow",i,text("Player "+str(i)),i,i//2,25,1+i%2)
+call("CZUI_ScoreEnd")
 draw()
 save("bottom-main.png")
 assert call("CZUI_PanelTouch",250,220)==1
