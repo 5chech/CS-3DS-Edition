@@ -6,6 +6,7 @@
 #include "cz_touch_ui.h"
 #include "cz_controls.h"
 #include "cz3ds_diag.h"
+#include "cz_lan.h"
 
 #define STEAM RGB8_to_565(76,88,68)
 #define WELL RGB8_to_565(59,67,54)
@@ -19,7 +20,7 @@
 #define AMBER RGB8_to_565(255,185,45)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS };
 static int page;
 
 static int dirty = 1;
@@ -29,7 +30,13 @@ static int menuSlots;
 static int buyMenu;
 static int blanked;
 static int backlightOff;
-static int teamSize = 1, difficulty;
+static int teamSize = 1, difficulty, wifiHost, selectedMap = -1;
+static char joinAddress[16];
+void CZUI_Refresh(void) { dirty=1; }
+static int MapIndex(void) {
+ if(selectedMap<0) { selectedMap=0; for(int i=0;i<CZLAN_MapCount();++i) if(!strcmp(CZLAN_MapName(i),"de_dust2"))selectedMap=i; }
+ return selectedMap;
+}
 static const char *difficulties[] = {"Easy", "Normal", "Hard", "Expert"};
 typedef struct { char name[33]; int kills, deaths, ping, team; } Score;
 static Score scores[32], pending[32];
@@ -318,6 +325,31 @@ static void MenuGeometry(int index, int *x, int *y, int *w, int *h)
     *w = columns == 1 || (index == count - 1 && count % 2) ? 312 : 152;
 }
 
+static void DrawJoin(uint16_t *p)
+{
+    Heading(p,page==PAGE_ADDRESS ? "Enter host IP" : "Join local game",0);
+    if(page==PAGE_ADDRESS) {
+        Frame(p,12,32,296,30,WELL,SHADE,LIGHT);
+        Label(p,22,43,276,joinAddress[0] ? joinAddress : "e.g. 192.168.1.10",PAPER);
+        const char *keys="123456789.0<";
+        for(int i=0;i<12;++i) { char key[2]={keys[i],0}; Button(p,12+(i%3)*100,78+(i/3)*32,96,28,key,0,0); }
+        Button(p,12,214,96,25,"Back",0,0);
+        Button(p,116,214,192,25,"Check and join",0,1);
+    } else {
+        Button(p,12,32,92,25,"Refresh",0,0);
+        Button(p,112,32,96,25,"Enter IP",0,0);
+        Button(p,216,32,92,25,"Back",0,0);
+        for(int i=0;i<CZLAN_PeerCount();++i) {
+            int y=78+i*44;
+            Frame(p,12,y,296,40,WELL,LIGHT,SHADE);
+            FitLabel(p,21,y+8,180,CZLAN_PeerMap(i),PAPER);
+            FitLabel(p,21,y+24,200,CZLAN_PeerAddress(i),PAPER);
+            Label(p,220,y+24,80,CZLAN_PeerCompatible(i) ? "Join" : "Update",CZLAN_PeerCompatible(i) ? GOLD : DIM);
+        }
+    }
+    FitLabel(p,12,65,296,CZLAN_Status(),GOLD);
+}
+
 void CZUI_Draw(uint16_t *p, int keyboard)
 {
     if (blanked) {
@@ -336,7 +368,8 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         return;
     }
     if (!keyboard) Rect(p,0,0,320,240,(game || page == PAGE_QUIT) ? INK : STEAM);
-    if (!keyboard && page == PAGE_QUIT) {
+    if (page==PAGE_JOIN || page==PAGE_ADDRESS) { DrawJoin(p);
+    } else if (!keyboard && page == PAGE_QUIT) {
         Heading(p,"Leave match",1);
         Button(p,12,51,296,42,"Return to main menu",1,0);
         Button(p,12,105,296,42,"Exit to Homebrew Launcher",1,0);
@@ -349,7 +382,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         Button(p,216,2,100,38,"Quit",1,0);
         if (!keyboard) {
             Frame(p,4,48,312,158,PANEL,BRASS,BRASS);
-            Label(p,12,58,180,"SCOREBOARD",AMBER);
+            FitLabel(p,12,58,170,CZLAN_HostAddress()[0] ? CZLAN_HostAddress() : "SCOREBOARD",AMBER);
             Label(p,190,58,30,"K",DIM);
             Label(p,225,58,30,"D",DIM);
             Label(p,266,58,42,"PING",DIM);
@@ -400,19 +433,23 @@ void CZUI_Draw(uint16_t *p, int keyboard)
                 Label(p,21,54,273,"Loading",GOLD);
                 Label(p,21,94,276,loading,PAPER);
             } else {
-                Button(p,12,40,296,31,"Create game / choose map",0,0);
+                Button(p,12,30,92,24,"Offline",0,!wifiHost);
+                Button(p,112,30,92,24,"Host Wi-Fi",0,wifiHost);
+                Button(p,212,30,96,24,"Join Wi-Fi",0,0);
                 char value[64];
+                snprintf(value,sizeof(value),"Map: %s",CZLAN_MapName(MapIndex()));
+                Button(p,12,63,200,29,value,0,0);
+                Button(p,220,63,40,29,"<",0,0);
+                Button(p,268,63,40,29,">",0,0);
                 snprintf(value,sizeof(value),"Team size: %d vs %d",teamSize,teamSize);
-                Button(p,12,79,200,29,value,0,0);
-                Button(p,220,79,40,29,"-",0,0);
-                Button(p,268,79,40,29,"+",0,0);
-                snprintf(value,sizeof(value),"Difficulty: %s",difficulties[difficulty]);
-                Button(p,12,114,200,29,value,0,0);
-                Button(p,220,114,40,29,"-",0,0);
-                Button(p,268,114,40,29,"+",0,0);
-                if (FS_FileExists("maps/de_dust2.nav", true))
-                    Button(p,12,150,296,31,"Start bot match - Dust II",0,0);
-                Label(p,20,192,280,"Local LAN play - coming later",DIM);
+                Button(p,12,99,200,29,value,0,0);
+                Button(p,220,99,40,29,"-",0,0);
+                Button(p,268,99,40,29,"+",0,0);
+                snprintf(value,sizeof(value),"Bots: %s",!CZLAN_MapBots(MapIndex()) ? "No map navigation" : difficulty<0 ? "Off" : difficulties[difficulty]);
+                Button(p,12,135,200,29,value,0,0);
+                Button(p,220,135,40,29,"-",0,0);
+                Button(p,268,135,40,29,"+",0,0);
+                Button(p,12,175,296,29,wifiHost ? "Host local match" : "Start match",0,1);
             }
         }
     }
@@ -438,6 +475,24 @@ int CZUI_KeyboardHit(int x, int y, int keyboard)
 int CZUI_PanelTouch(int x, int y)
 {
     if (loading[0]) return 1;
+    if(page==PAGE_JOIN) {
+        if(Hit(x,y,12,32,92,25)) CZLAN_Scan();
+        else if(Hit(x,y,112,32,96,25)) { CZLAN_Cancel(); page=PAGE_ADDRESS; dirty=1; }
+        else if(Hit(x,y,216,32,92,25)) { CZLAN_Cancel(); page=PAGE_MAIN; dirty=1; }
+        else for(int i=0;i<CZLAN_PeerCount();++i) if(Hit(x,y,12,78+i*44,296,40)) CZLAN_Join(i);
+        return 1;
+    }
+    if(page==PAGE_ADDRESS) {
+        if(Hit(x,y,12,214,96,25)) { page=PAGE_JOIN; dirty=1; }
+        else if(Hit(x,y,116,214,192,25)) { netadr_t a; CZLAN_JoinAddress(joinAddress); if(CZLAN_ParseAddress(joinAddress,&a))page=PAGE_JOIN; dirty=1; }
+        else for(int i=0;i<12;++i) if(Hit(x,y,12+(i%3)*100,78+(i/3)*32,96,28)) {
+            const char *keys="123456789.0<"; size_t n=strlen(joinAddress);
+            if(keys[i]=='<') { if(n)joinAddress[n-1]=0; }
+            else if(n<15) { joinAddress[n]=keys[i]; joinAddress[n+1]=0; }
+            dirty=1;
+        }
+        return 1;
+    }
     if (page == PAGE_QUIT) {
         if (Hit(x,y,12,51,296,42)) Cbuf_AddText("endgame;wait;menu_main\n");
         else if (Hit(x,y,12,105,296,42)) Cbuf_AddText("quit\n");
@@ -458,23 +513,25 @@ int CZUI_PanelTouch(int x, int y)
             dirty = 1;
             return 1;
         }
-        if (!gameplay && Hit(x,y,12,79,296,29)) {
-            if (!Hit(x,y,220,79,40,29) && !Hit(x,y,268,79,40,29)) return 1;
-            teamSize = bound(1,teamSize + (x < 260 ? -1 : 1),3); dirty = 1; return 1;
+        if(!gameplay) {
+            if(Hit(x,y,12,30,92,24)) { wifiHost=0; dirty=1; return 1; }
+            if(Hit(x,y,112,30,92,24)) { wifiHost=1; dirty=1; return 1; }
+            if(Hit(x,y,212,30,96,24)) { page=PAGE_JOIN; CZLAN_Scan(); dirty=1; return 1; }
+            if(Hit(x,y,220,63,40,29) || Hit(x,y,268,63,40,29)) {
+                int count=CZLAN_MapCount(); if(count)selectedMap=(MapIndex()+count+(x<260 ? -1 : 1))%count;
+                dirty=1; return 1;
+            }
+            if(Hit(x,y,220,99,40,29) || Hit(x,y,268,99,40,29)) {
+                teamSize=bound(1,teamSize+(x<260 ? -1 : 1),3); dirty=1; return 1;
+            }
+            if(Hit(x,y,220,135,40,29) || Hit(x,y,268,135,40,29)) {
+                difficulty=bound(-1,difficulty+(x<260 ? -1 : 1),3); dirty=1; return 1;
+            }
+            if(Hit(x,y,12,175,296,29)) {
+                if(!CZLAN_Start(MapIndex(),teamSize,difficulty,wifiHost)) page=PAGE_JOIN;
+                dirty=1; return 1;
+            }
         }
-        if (!gameplay && Hit(x,y,12,114,296,29)) {
-            if (!Hit(x,y,220,114,40,29) && !Hit(x,y,268,114,40,29)) return 1;
-            difficulty = bound(0,difficulty + (x < 260 ? -1 : 1),3); dirty = 1; return 1;
-        }
-        if (!gameplay && Hit(x,y,12,150,296,31) && FS_FileExists("maps/de_dust2.nav", true)) {
-            char command[320];
-            snprintf(command,sizeof(command),"endgame;menu_connectionprogress localserver;wait;wait;wait;"
-                "deathmatch 1;coop 0;sv_lan 1;maxplayers %d;set cz_bot_count %d;set cz_bot_level %d;set cz_bot_match 1;"
-                "latch;map de_dust2\n",teamSize*2,teamSize*2-1,difficulty);
-            CZDiag_Log("phase=bot_setup team_size=%d bots=%d difficulty=%d",teamSize,teamSize*2-1,difficulty);
-            Cbuf_AddText(command); return 1;
-        }
-        if (!gameplay && Hit(x,y,12,40,296,31)) { Cbuf_AddText("menu_creategame\n"); return 1; }
         if (Hit(x,y,gameplay ? 4 : 12,214,gameplay ? 100 : 200,25)) { page=PAGE_DISPLAY; dirty=1; return 1; }
         return 0;
     }

@@ -136,22 +136,38 @@ save("bottom-loading.png")
 assert call("CZUI_PanelTouch",160,225)==1 and not commands
 call("CZUI_SetContext",0)
 hook("FS_FileExists",lambda:1)
-for _ in range(5): call("CZUI_PanelTouch",280,90)
-for _ in range(5): call("CZUI_PanelTouch",280,125)
-call("CZUI_PanelTouch",160,165)
-assert "maxplayers 6;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
+for _ in range(5): call("CZUI_PanelTouch",280,110)
+for _ in range(5): call("CZUI_PanelTouch",280,145)
+call("CZUI_PanelTouch",160,185)
+assert "maxplayers 6;set cz_lan_match 0;set cz_fill_bots 1;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
 # Gap between minus and plus must consume touch without changing either value.
-call("CZUI_PanelTouch",264,90)
-call("CZUI_PanelTouch",264,125)
-call("CZUI_PanelTouch",160,165)
-assert "maxplayers 6;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
-for _ in range(5): call("CZUI_PanelTouch",240,90)
-for _ in range(5): call("CZUI_PanelTouch",240,125)
-call("CZUI_PanelTouch",160,165)
-assert "maxplayers 2;set cz_bot_count 1;set cz_bot_level 0;" in commands.pop()
+call("CZUI_PanelTouch",264,110)
+call("CZUI_PanelTouch",264,145)
+call("CZUI_PanelTouch",160,185)
+assert "maxplayers 6;set cz_lan_match 0;set cz_fill_bots 1;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
+for _ in range(5): call("CZUI_PanelTouch",240,110)
+for _ in range(5): call("CZUI_PanelTouch",240,145)
+call("CZUI_PanelTouch",160,185)
+assert "maxplayers 2;set cz_lan_match 0;set cz_fill_bots 0;set cz_bot_count 1;set cz_bot_level 0;" in commands.pop()
 assert call("CZUI_PanelTouch",250,220)==0 and not backlight
 draw()
 save("bottom-menu.png")
+hook("NET_CZEnable",lambda:0)
+assert call("CZUI_PanelTouch",250,42)==1
+draw()
+save("bottom-wifi-unavailable.png")
+assert call("CZUI_PanelTouch",155,44)==1
+for key in "192.168.1.10":
+    index="123456789.0<".index(key)
+    call("CZUI_PanelTouch",30+(index%3)*100,90+(index//3)*32)
+draw()
+save("bottom-host-ip.png")
+assert call("CZUI_PanelTouch",40,225)==1
+assert call("CZUI_PanelTouch",250,44)==1
+assert call("CZUI_PanelTouch",155,42)==1
+draw()
+save("bottom-host-setup.png")
+assert call("CZUI_PanelTouch",40,42)==1
 assert call("CZUI_PanelTouch",40,225)==1
 draw()
 save("bottom-settings.png")

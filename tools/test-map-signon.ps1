@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 if ($ThenMap -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or $ThenMap -notmatch '^[a-z0-9_]+$')) {
     throw 'A two-map session needs one starting map, -ExerciseMatch, and a valid second map.'
 }
-if ($ExerciseBot -and (!$ExerciseMatch -or $ThenMap -or $Maps.Count -ne 1 -or $Maps[0] -ne 'de_dust2')) { throw 'The bot pilot requires a single Dust II match.' }
+if ($ExerciseBot -and (!$ExerciseMatch -or $ThenMap -or $Maps.Count -lt 1)) { throw 'Bot checks require match mode without a map transition.' }
 if ($RecreateServer -and !$ThenMap) { throw "RecreateServer requires ThenMap." }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = (Resolve-Path (Join-Path $project 'build')).Path + '\'

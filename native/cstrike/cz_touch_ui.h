@@ -7,6 +7,7 @@ extern "C" {
 void CZUI_ScoreBegin(void);
 void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team);
 void CZUI_ScoreEnd(void);
+void CZUI_Refresh(void);
 void CZUI_SetContext(int context);
 int CZUI_Gameplay(void);
 int CZUI_KeyboardHit(int x, int y, int keyboard);
