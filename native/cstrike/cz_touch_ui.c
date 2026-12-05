@@ -20,8 +20,11 @@
 #define AMBER RGB8_to_565(255,185,45)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE };
 static int page;
+static char notice[96];
+static int optionsDown;
+static double optionsSince, debugUntil;
 
 static int dirty = 1;
 static int gameplay;
@@ -38,7 +41,7 @@ static int MapIndex(void) {
  return selectedMap;
 }
 static const char *difficulties[] = {"Easy", "Normal", "Hard", "Expert"};
-typedef struct { char name[33]; int kills, deaths, ping, team; } Score;
+typedef struct { char name[33]; int kills, deaths, ping, team, index; } Score;
 static Score scores[32], pending[32];
 static int scoreCount, pendingCount;
 void CZUI_ScoreBegin(void) { pendingCount = 0; }
@@ -48,7 +51,7 @@ void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping,
     Score *s = &pending[pendingCount++];
     memset(s, 0, sizeof(*s));
     snprintf(s->name, sizeof(s->name), "%.32s", name);
-    s->kills = kills; s->deaths = deaths; s->ping = ping; s->team = team;
+    s->index=index; s->kills = kills; s->deaths = deaths; s->ping = ping; s->team = team;
 }
 void CZUI_ScoreEnd(void)
 {
@@ -83,13 +86,17 @@ static void Blank(void)
 void CZUI_SetContext(int context)
 {
     int active = context == 1;
-    if (gameplay != active) { CZUI_Wake(); gameplay = active; page = PAGE_MAIN; dirty = 1; }
+    if (gameplay != active) { CZUI_Wake(); gameplay = active; page = notice[0] ? PAGE_NOTICE : PAGE_MAIN; dirty = 1; }
     if (context != 2 && loading[0]) { loading[0] = 0; dirty = 1; }
     if (!active) CZUI_ClearMenu();
 }
 int CZUI_Gameplay(void) { return gameplay; }
+void CZUI_Notice(const char *message) {
+ CZUI_Wake(); snprintf(notice,sizeof(notice),"%s",message);loading[0]=0;page=PAGE_NOTICE;dirty=1;
+}
 void CZUI_Loading(const char *message)
 {
+ notice[0]=0;optionsDown=0;
     CZUI_Wake();
     page = PAGE_MAIN;
     gameplay = 0;
@@ -260,9 +267,14 @@ static void Button(uint16_t *p, int x, int y, int w, int h, const char *s, int g
     Label(p, x+8, y+(h-8)/2, w-13, s, game ? AMBER : selected ? GOLD : PAPER);
 }
 
+static void GameAction(uint16_t *p,int x,int y,int w,int h,const char *text,int enabled) {
+ Frame(p,x,y,w,h,PANEL,BRASS,BRASS);
+ Label(p,x+8,y+(h-8)/2,w-13,text,enabled ? AMBER : DIM);
+}
+
 static void Heading(uint16_t *p, const char *name, int game)
 {
-    Rect(p, 0,0,320,26, (game || page == PAGE_QUIT) ? INK : STEAM);
+    Rect(p, 0,0,320,26, (game || page == PAGE_QUIT || page == PAGE_TEAM || page == PAGE_NOTICE) ? INK : STEAM);
     // Four sight ticks at native resolution, shared by the settings and match headers.
     uint16_t line = game ? AMBER : GOLD;
     Rect(p, 8,12,5,2,line); Rect(p, 17,12,5,2,line);
@@ -319,7 +331,7 @@ static void MenuGeometry(int index, int *x, int *y, int *w, int *h)
     int columns = count > 5 ? 2 : 1;
     int rows = (count + columns - 1) / columns;
     if (!rows) rows = 1;
-    *h = (180 - (rows - 1) * 4) / rows;
+    *h = (152 - (rows - 1) * 4) / rows;
     *x = 4 + (index % columns) * 160;
     *y = 28 + (index / columns) * (*h + 4);
     *w = columns == 1 || (index == count - 1 && count % 2) ? 312 : 152;
@@ -344,7 +356,7 @@ static void DrawJoin(uint16_t *p)
             Frame(p,12,y,296,40,WELL,LIGHT,SHADE);
             FitLabel(p,21,y+8,180,CZLAN_PeerMap(i),PAPER);
             FitLabel(p,21,y+24,200,CZLAN_PeerAddress(i),PAPER);
-            Label(p,220,y+24,80,CZLAN_PeerCompatible(i) ? "Join" : "Update",CZLAN_PeerCompatible(i) ? GOLD : DIM);
+            Label(p,220,y+24,80,CZLAN_PeerCompatible(i) ? CZLAN_PeerOpen(i) ? "Join" : "Closed" : "Update",CZLAN_PeerCompatible(i) ? GOLD : DIM);
         }
     }
     FitLabel(p,12,65,296,CZLAN_Status(),GOLD);
@@ -367,8 +379,14 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         dirty=0;
         return;
     }
-    if (!keyboard) Rect(p,0,0,320,240,(game || page == PAGE_QUIT) ? INK : STEAM);
-    if (page==PAGE_JOIN || page==PAGE_ADDRESS) { DrawJoin(p);
+    if (!keyboard) Rect(p,0,0,320,240,(game || page == PAGE_QUIT || page == PAGE_TEAM || page == PAGE_NOTICE) ? INK : STEAM);
+    if(page==PAGE_NOTICE) {
+        Heading(p,"Match ended",1);FitLabel(p,20,90,280,notice,PAPER);Button(p,12,159,296,42,"Return to main menu",1,0);
+    } else if(page==PAGE_TEAM) {
+        Heading(p,"Change team",1);
+        Button(p,12,40,296,36,"CT forces",1,0);Button(p,12,84,296,36,"T forces",1,0);
+        Button(p,12,128,296,36,"Spectator",1,0);Button(p,12,172,296,36,"Back",1,0);
+    } else if (page==PAGE_JOIN || page==PAGE_ADDRESS) { DrawJoin(p);
     } else if (!keyboard && page == PAGE_QUIT) {
         Heading(p,"Leave match",1);
         Button(p,12,51,296,42,"Return to main menu",1,0);
@@ -377,31 +395,35 @@ void CZUI_Draw(uint16_t *p, int keyboard)
     } else if (!keyboard && page) {
         DrawSettings(p);
     } else if (game && (!menuSlots || keyboard)) {
-        Button(p,4,2,100,38,"CT forces",1,0);
-        Button(p,110,2,100,38,"T forces",1,0);
-        Button(p,216,2,100,38,"Quit",1,0);
-        if (!keyboard) {
-            Frame(p,4,48,312,158,PANEL,BRASS,BRASS);
-            FitLabel(p,12,58,170,CZLAN_HostAddress()[0] ? CZLAN_HostAddress() : "SCOREBOARD",AMBER);
-            Label(p,190,58,30,"K",DIM);
-            Label(p,225,58,30,"D",DIM);
-            Label(p,266,58,42,"PING",DIM);
-            Rect(p,10,73,300,1,BRASS);
-            int row = 0;
-            for (int team = 2; team >= 0; --team) {
-                for (int i = 0; i < scoreCount && row < 6; ++i) {
-                    const Score *s = &scores[i];
-                    if ((s->team == 1 || s->team == 2 ? s->team : 0) != team) continue;
-                    int y = 82 + row++ * 19;
-                    char name[40], value[16];
-                    snprintf(name,sizeof(name),"%s %s",team==2 ? "CT" : team==1 ? "T " : "--",s->name);
-                    FitLabel(p,12,y,170,name,team==2 ? PAPER : team==1 ? AMBER : DIM);
-                    snprintf(value,sizeof(value),"%d",s->kills); Label(p,190,y,30,value,PAPER);
-                    snprintf(value,sizeof(value),"%d",s->deaths); Label(p,225,y,30,value,PAPER);
-                    snprintf(value,sizeof(value),"%d",s->ping); Label(p,266,y,42,value,DIM);
-                }
-            }
-            if (!scoreCount) Label(p,12,95,290,"Waiting for player scores",DIM);
+        int waiting=CZLAN_Waiting(), height=waiting ? 142 : 174;
+        Frame(p,4,2,312,height,PANEL,BRASS,BRASS);
+        FitLabel(p,12,10,170,CZLAN_HostAddress()[0] ? CZLAN_HostAddress() : "SCOREBOARD",AMBER);
+        Label(p,190,10,30,"K",DIM);Label(p,225,10,30,"D",DIM);Label(p,266,10,42,"PING",DIM);
+        if(waiting) {
+            char text[64];
+            if(!CZLAN_CanReady())snprintf(text,sizeof(text),"Choose a team and appearance");
+            else if(CZLAN_Humans()<2)snprintf(text,sizeof(text),"Waiting for another player");
+            else snprintf(text,sizeof(text),"Ready: %d / %d",CZLAN_Readies(),CZLAN_Humans());
+            Label(p,12,28,296,text,AMBER);
+        }
+        Rect(p,10,waiting ? 44 : 26,300,1,BRASS);
+        int row=0, limit=waiting ? 6 : 8;
+        int step=waiting ? 14 : (135/(scoreCount>6 ? 8 : 6));
+        for(int team=2;team>=0;--team)for(int i=0;i<scoreCount && row<limit;++i) {
+            const Score *s=&scores[i];if((s->team==1 || s->team==2 ? s->team : 0)!=team)continue;
+            int y=(waiting ? 53 : 37)+row++*step;
+            char name[48],value[16];int ready=CZLAN_PlayerReady(s->index);
+            snprintf(name,sizeof(name),"%s%s %s",ready<0 ? "" : ready ? "[R] " : "[ ] ",team==2 ? "CT" : team==1 ? "T " : "--",s->name);
+            FitLabel(p,12,y,170,name,team==2 ? PAPER : team==1 ? AMBER : DIM);
+            snprintf(value,sizeof(value),"%d",s->kills);Label(p,190,y,30,value,PAPER);
+            snprintf(value,sizeof(value),"%d",s->deaths);Label(p,225,y,30,value,PAPER);
+            snprintf(value,sizeof(value),"%d",s->ping);Label(p,266,y,42,value,DIM);
+        }
+        if(!scoreCount)Label(p,12,waiting ? 60 : 50,290,"Waiting for player scores",DIM);
+        if(waiting) {
+            int host=CZLAN_IsHost();
+            GameAction(p,4,148,host ? 152 : 312,30,CZLAN_CanReady() ? CZLAN_Ready() ? "Unready" : "Ready" : "Choose team first",CZLAN_CanReady());
+            if(host)GameAction(p,164,148,152,30,"Start match",CZLAN_CanStart());
         }
     } else if (game) {
         Heading(p,title,1);
@@ -445,7 +467,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
                 Button(p,12,99,200,29,value,0,0);
                 Button(p,220,99,40,29,"-",0,0);
                 Button(p,268,99,40,29,"+",0,0);
-                snprintf(value,sizeof(value),"Bots: %s",!CZLAN_MapBots(MapIndex()) ? "No map navigation" : difficulty<0 ? "Off" : difficulties[difficulty]);
+                snprintf(value,sizeof(value),difficulty==-2 ? "%s" : "Bots: %s",!CZLAN_MapBots(MapIndex()) ? "No map navigation" : difficulty==-2 ? "Neutral (Debug gamemode)" : difficulty<0 ? "Off" : difficulties[difficulty]);
                 Button(p,12,135,200,29,value,0,0);
                 Button(p,220,135,40,29,"-",0,0);
                 Button(p,268,135,40,29,"+",0,0);
@@ -456,7 +478,12 @@ void CZUI_Draw(uint16_t *p, int keyboard)
     if ((!page || keyboard) && !loading[0]) {
         Button(p,game ? 4 : 12,214,game ? 100 : 200,25,"Options",game,0);
         Button(p,game ? 116 : 220,214,88,25,"Keyboard",game,0);
-        if (game) Button(p,216,214,100,25,"Backlight",game,0);
+        if (game) {
+            Button(p,216,214,100,25,"Backlight",1,0);
+            Button(p,4,184,100,25,"Change team",1,0);
+            GameAction(p,116,184,88,25,CZLAN_InMatch() ? CZLAN_JoiningOpen() ? "Joining: On" : "Joining: Off" : "Offline",CZLAN_IsHost());
+            Button(p,216,184,100,25,"Quit",1,0);
+        }
     }
     dirty=0;
 }
@@ -464,6 +491,15 @@ void CZUI_Draw(uint16_t *p, int keyboard)
 static int Hit(int x,int y,int left,int top,int w,int h)
 {
     return x>=left && x<left+w && y>=top && y<top+h;
+}
+
+void CZUI_PanelHold(int x,int y) {
+ if(optionsDown && !Hit(x,y,gameplay ? 4 : 12,214,gameplay ? 100 : 200,25))optionsDown=0;
+}
+void CZUI_PanelRelease(void) {
+ if(!optionsDown)return;optionsDown=0;
+ if(!gameplay && !page && host.realtime-optionsSince>=0.8) {debugUntil=host.realtime+5;dirty=1;return;}
+ page=PAGE_DISPLAY;dirty=1;
 }
 
 int CZUI_KeyboardHit(int x, int y, int keyboard)
@@ -475,6 +511,14 @@ int CZUI_KeyboardHit(int x, int y, int keyboard)
 int CZUI_PanelTouch(int x, int y)
 {
     if (loading[0]) return 1;
+    if(page==PAGE_NOTICE) { if(Hit(x,y,12,159,296,42)) {notice[0]=0;page=PAGE_MAIN;dirty=1;}return 1; }
+    if(page==PAGE_TEAM) {
+        if(Hit(x,y,12,40,296,36))Cbuf_AddText("jointeam 2\n");
+        else if(Hit(x,y,12,84,296,36))Cbuf_AddText("jointeam 1\n");
+        else if(Hit(x,y,12,128,296,36))Cbuf_AddText("jointeam 6\n");
+        else if(!Hit(x,y,12,172,296,36))return 1;
+        page=PAGE_MAIN;dirty=1;return 1;
+    }
     if(page==PAGE_JOIN) {
         if(Hit(x,y,12,32,92,25)) CZLAN_Scan();
         else if(Hit(x,y,112,32,96,25)) { CZLAN_Cancel(); page=PAGE_ADDRESS; dirty=1; }
@@ -483,7 +527,7 @@ int CZUI_PanelTouch(int x, int y)
         return 1;
     }
     if(page==PAGE_ADDRESS) {
-        if(Hit(x,y,12,214,96,25)) { page=PAGE_JOIN; dirty=1; }
+        if(Hit(x,y,12,214,96,25)) { page=PAGE_JOIN; CZLAN_Scan(); dirty=1; }
         else if(Hit(x,y,116,214,192,25)) { netadr_t a; CZLAN_JoinAddress(joinAddress); if(CZLAN_ParseAddress(joinAddress,&a))page=PAGE_JOIN; dirty=1; }
         else for(int i=0;i<12;++i) if(Hit(x,y,12+(i%3)*100,78+(i/3)*32,96,28)) {
             const char *keys="123456789.0<"; size_t n=strlen(joinAddress);
@@ -494,8 +538,8 @@ int CZUI_PanelTouch(int x, int y)
         return 1;
     }
     if (page == PAGE_QUIT) {
-        if (Hit(x,y,12,51,296,42)) Cbuf_AddText("endgame;wait;menu_main\n");
-        else if (Hit(x,y,12,105,296,42)) Cbuf_AddText("quit\n");
+        if (Hit(x,y,12,51,296,42)) {CZLAN_Leaving();Cbuf_AddText("endgame;wait;menu_main\n");}
+        else if (Hit(x,y,12,105,296,42)) {CZLAN_Leaving();Cbuf_AddText("quit\n");}
         else if (!Hit(x,y,12,159,296,42)) return 1;
         page = PAGE_MAIN;
         dirty = 1;
@@ -508,7 +552,11 @@ int CZUI_PanelTouch(int x, int y)
             CZUI_ClearMenu();
             return 1;
         }
-        if (gameplay && !menuSlots && Hit(x,y,216,2,100,38)) {
+        if(gameplay && Hit(x,y,4,184,100,25)) {CZUI_ClearMenu();page=PAGE_TEAM;dirty=1;return 1;}
+        if(gameplay && Hit(x,y,116,184,88,25)){CZLAN_JoiningToggle();return 1;}
+        if(gameplay && !menuSlots && CZLAN_Waiting() && Hit(x,y,4,148,CZLAN_IsHost()?152:312,30)){CZLAN_ReadyToggle();return 1;}
+        if(gameplay && !menuSlots && CZLAN_Waiting() && CZLAN_IsHost() && Hit(x,y,164,148,152,30)){CZLAN_StartReady();return 1;}
+        if (gameplay && Hit(x,y,216,184,100,25)) {
             page = PAGE_QUIT;
             dirty = 1;
             return 1;
@@ -525,14 +573,16 @@ int CZUI_PanelTouch(int x, int y)
                 teamSize=bound(1,teamSize+(x<260 ? -1 : 1),3); dirty=1; return 1;
             }
             if(Hit(x,y,220,135,40,29) || Hit(x,y,268,135,40,29)) {
-                difficulty=bound(-1,difficulty+(x<260 ? -1 : 1),3); dirty=1; return 1;
+                if(x<260 && difficulty==0 && host.realtime<debugUntil) {difficulty=-2;debugUntil=0;}
+                else if(difficulty==-2)difficulty=x<260 ? -1 : 0;
+                else difficulty=bound(-1,difficulty+(x<260 ? -1 : 1),3); dirty=1; return 1;
             }
             if(Hit(x,y,12,175,296,29)) {
                 if(!CZLAN_Start(MapIndex(),teamSize,difficulty,wifiHost)) page=PAGE_JOIN;
                 dirty=1; return 1;
             }
         }
-        if (Hit(x,y,gameplay ? 4 : 12,214,gameplay ? 100 : 200,25)) { page=PAGE_DISPLAY; dirty=1; return 1; }
+        if (Hit(x,y,gameplay ? 4 : 12,214,gameplay ? 100 : 200,25)) { optionsDown=1;optionsSince=host.realtime;return 1; }
         return 0;
     }
     if (Hit(x,y,224,214,80,25)) page=PAGE_MAIN;
@@ -556,7 +606,7 @@ int CZUI_PanelTouch(int x, int y)
 
 void CZUI_Touch(int x, int y)
 {
-    if (!gameplay || !menuSlots || x < 0 || x >= 320 || y < 28 || y >= 208) return;
+    if (!gameplay || !menuSlots || x < 0 || x >= 320 || y < 28 || y >= 180) return;
     int index = -1;
     for (int i=0; i<10 && MenuSlotAt(i)>=0; ++i) {
         int bx,by,bw,bh;

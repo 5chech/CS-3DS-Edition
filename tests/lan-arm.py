@@ -58,25 +58,47 @@ realtime=int(re.search(r'\$1 = (0x[0-9a-f]+)',subprocess.check_output(args,text=
 cpu.mem_write(realtime,struct.pack('<d',100.0))
 call('CZLAN_Tick')
 nonce=get(sym['nonce'])
-call('Cmd_TokenizeString',text(f'cz_offer {nonce+1} {identity} de_dust2'))
+call('Cmd_TokenizeString',text(f'cz_offer {nonce+1} {identity} de_dust2 1'))
 assert invoke('CZLAN_ClientPacket',*words('192.168.1.10'))==1
 assert call('CZLAN_PeerCount')==0
-call('Cmd_TokenizeString',text(f'cz_offer {nonce} cs-0018 de_dust2'))
+call('Cmd_TokenizeString',text(f'cz_offer {nonce} cs-0018 de_dust2 1'))
 invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
 assert call('CZLAN_PeerCount')==1 and call('CZLAN_PeerCompatible',0)==0
 call('CZLAN_Join',0)
 assert not commands and 'Update both' in string(call('CZLAN_Status'))
-call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2'))
+call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 1'))
 invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
 assert call('CZLAN_PeerCompatible',0)==1
 call('CZLAN_Join',0);call('CZLAN_Tick');nonce=probes[-1][1]
-call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2'))
+call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 1'))
 invoke('CZLAN_ClientPacket',*words('192.168.1.11'))
 assert not commands
 invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
 assert commands.pop()=='endgame;wait;cl_allowdownload 0;connect 192.168.1.10:27015\n'
 assert invoke('CZLAN_Approved',*words('192.168.1.10'))==1
 assert invoke('CZLAN_Approved',*words('192.168.1.11'))==0
+# Browsing polls indefinitely at three seconds, expires peers after nine.
+call('CZLAN_Scan');call('CZLAN_Tick');nonce=get(sym['nonce'])
+call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 0'))
+invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
+assert call('CZLAN_PeerOpen',0)==0
+call('CZLAN_Join',0);assert not commands and 'closed joining' in string(call('CZLAN_Status'))
+n=len(probes)
+cpu.mem_write(realtime,struct.pack('<d',103.1));call('CZLAN_Tick');assert len(probes)==n+1
+cpu.mem_write(realtime,struct.pack('<d',110.1));call('CZLAN_Tick');assert call('CZLAN_PeerCount')==0
+call('CZLAN_Cancel')
+# Native readiness messages are length/range checked, no remote host controls.
+payload=alloc(11)
+cpu.mem_write(payload,bytes([1,1,1,0,0,2,1,0,3,1,1]))
+assert call('CZLAN_LobbyMessage',text('CZLobby'),10,payload)==0
+assert call('CZLAN_LobbyMessage',text('CZLobby'),11,payload)==1
+assert call('CZLAN_CanReady')==1 and call('CZLAN_CanStart')==0
+call('CZLAN_StartReady');call('CZLAN_JoiningToggle');assert not commands
+call('CZLAN_ReadyToggle');assert commands.pop()=='cmd cz_ready\n'
+cpu.mem_write(payload,bytes([1,1,1,0,0,2,3,0,3,1,1]))
+assert call('CZLAN_LobbyMessage',text('CZLobby'),11,payload)==0
+assert call('CZLAN_Readies')==1
+call('CZLAN_ClearLobby');assert call('CZLAN_InMatch')==0
 # The actual server connection entry rejects old builds before user-agent admission.
 args=[arm['prefix']+'gdb.exe','-nx','-batch',str(arm['elf']),'-ex','p/x (unsigned)&svs.initialized']
 off=int(re.search(r'\$1 = (0x[0-9a-f]+)',subprocess.check_output(args,text=True))[1],16)

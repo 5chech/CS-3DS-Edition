@@ -4,6 +4,22 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+int CZLAN_LobbyMessage(const char *name,int size,void *data);
+int CZLAN_Waiting(void);
+int CZLAN_IsHost(void);
+int CZLAN_JoiningOpen(void);
+int CZLAN_Ready(void);
+int CZLAN_CanReady(void);
+int CZLAN_CanStart(void);
+int CZLAN_Humans(void);
+int CZLAN_Readies(void);
+int CZLAN_PlayerReady(int index);
+int CZLAN_InMatch(void);
+void CZLAN_ReadyToggle(void);
+void CZLAN_StartReady(void);
+void CZLAN_JoiningToggle(void);
+void CZLAN_HostLeft(void);
+void CZLAN_Leaving(void);
 int NET_CZEnable(int hosting);
 void NET_CZDisable(void);
 const char *NET_CZIP(void);
@@ -29,6 +45,8 @@ int CZLAN_PeerCount(void);
 const char *CZLAN_PeerMap(int index);
 const char *CZLAN_PeerAddress(int index);
 int CZLAN_PeerCompatible(int index);
+int CZLAN_PeerOpen(int index);
+void CZLAN_ClearLobby(void);
 const char *CZLAN_Status(void);
 const char *CZLAN_HostAddress(void);
 #ifdef __cplusplus

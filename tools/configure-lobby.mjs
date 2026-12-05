@@ -1,0 +1,23 @@
+import fs from 'node:fs';import path from 'node:path';
+export function configureLobby(root,edit) {
+ for(const f of ['cz_lobby.cpp','cz_lobby.h'])fs.copyFileSync('native/cstrike/'+f,path.join(root,'regamelite/dlls',f));
+ edit('regamelite/dlls/Makefile.3ds','OBJS = $(SRCS:.cpp=.o)','SRCS += cz_lobby.cpp\nOBJS = $(SRCS:.cpp=.o)');
+ for(const f of ['regamelite/dlls/client.cpp','regamelite/dlls/multiplay_gamerules.cpp','regamelite/dlls/bot/cs_bot_manager.cpp'])edit(f,'#include "precompiled.h"','#include "precompiled.h"\n#include "cz_lobby.h"');
+ edit('regamelite/dlls/client.cpp','void EXT_FUNC ServerActivate(edict_t *pEdictList, int edictCount, int clientMax)\n{','void EXT_FUNC ServerActivate(edict_t *pEdictList, int edictCount, int clientMax)\n{\n CZLobby_Reset();');
+ edit('regamelite/dlls/client.cpp','void EXT_FUNC ClientDisconnect(edict_t *pEntity)\n{','void EXT_FUNC ClientDisconnect(edict_t *pEntity)\n{\n CZLobby_Disconnect(ENTINDEX(pEntity));');
+ edit('regamelite/dlls/client.cpp','CBasePlayer *player = GetClassPtr((CBasePlayer *)pev);\n\n\tif (FStrEq(pcmd, "say"))','CBasePlayer *player = GetClassPtr((CBasePlayer *)pev);\n\tif(CZLobby_Command(player,pcmd))return;\n\n\tif (FStrEq(pcmd, "say"))');
+ edit('regamelite/dlls/client.cpp','pPlayer->PreThink();','pPlayer->PreThink();\n\t\tCZLobby_Player(pPlayer);');
+ edit('regamelite/dlls/multiplay_gamerules.cpp','void CHalfLifeMultiplay::Think()\n{','void CHalfLifeMultiplay::Think()\n{\n if(CZLobby_Think()){CheckLevelInitialized();int a,b,c,d;InitializePlayerCounts(a,b,c,d);return;}');
+ edit('regamelite/dlls/bot/cs_bot_manager.cpp','Q_max(totalHumansInGame,2)','Q_max(totalHumansInGame+(CZLobby_ReserveSlot()?1:0),2)');
+ edit('regamelite/dlls/bot/cs_bot_update.cpp','#include "precompiled.h"','#include "precompiled.h"\n#include "cz_lobby.h"');
+ edit('regamelite/dlls/bot/cs_bot_update.cpp','void CCSBot::Upkeep()\n{','void CCSBot::Upkeep()\n{\n if(CZLobby_Waiting() || CVAR_GET_FLOAT("cz_neutral_bots"))return;');
+ edit('csclient/cl_dll/cdll_int.cpp','#include "hud.h"','#include "hud.h"\n#include "cz_touch_ui.h"');
+ edit('csclient/cl_dll/cdll_int.cpp','\tgHUD.Init();','\tgHUD.Init();\n\tgEngfuncs.pfnHookUserMsg("CZLobby",CZLAN_LobbyMessage);');
+ edit('Xash3DS/engine/client/cl_main.c','void CL_Disconnect( void )\n{','void CL_Disconnect( void )\n{\n CZLAN_ClearLobby();');
+ edit('Xash3DS/engine/client/cl_parse.c','\t\tcase svc_disconnect:\n','\t\tcase svc_disconnect:\n\t\t\tCZLAN_HostLeft();\n');
+ edit('Xash3DS/engine/client/cl_parse.c','#include "common.h"','#include "common.h"\n#include "platform/ctr/cz_lan.h"');
+ edit('Xash3DS/engine/server/sv_client.c','\tif( !SV_ProcessUserAgent( from, Cmd_Argv( 6 ) ) )','\tif(from.type!=NA_LOOPBACK && Cvar_VariableInteger("cz_lan_match") && !Cvar_VariableInteger("cz_join_open")) {\n Netchan_OutOfBandPrint(NS_SERVER,from,"errormsg\\nHost has closed joining.\\n"); Netchan_OutOfBandPrint(NS_SERVER,from,"disconnect\\n");return;\n }\n\tif( !SV_ProcessUserAgent( from, Cmd_Argv( 6 ) ) )');
+ edit('Xash3DS/engine/platform/ctr/in_ctr.c','if(CZUI_Gameplay() && !keyboard_enabled && touch.py >= 2 && touch.py < 40 && touch.px < 210)','if(0 && CZUI_Gameplay() && !keyboard_enabled && touch.py >= 2 && touch.py < 40 && touch.px < 210)');
+ edit('Xash3DS/engine/platform/ctr/in_ctr.c','else if(hidKeysHeld() & KEY_TOUCH)\n\t{','else if(hidKeysHeld() & KEY_TOUCH)\n\t{\n\t\tCZUI_PanelHold(touch.px,touch.py);');
+ edit('Xash3DS/engine/platform/ctr/in_ctr.c','else if(hidKeysUp() & KEY_TOUCH)\n\t{','else if(hidKeysUp() & KEY_TOUCH)\n\t{\n\t\tCZUI_PanelRelease();');
+}

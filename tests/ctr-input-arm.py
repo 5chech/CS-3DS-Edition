@@ -82,7 +82,7 @@ for i,x in enumerate([40,155]):
     events.clear()
     frame(1<<20,coords=(x,20))
     frame(new_up=1<<20,coords=(x,20))
-    assert events==[(223+i,1),(223+i,0)],events
+    assert events==[],events
 # New shoulder mappings in gameplay.
 for mask,key in [(1<<9,133),(1<<14,240),(1<<15,239),(1<<0,241),(1<<1,98),(1<<10,32),(1<<11,114),(1<<8,241)]:
     events.clear()
@@ -94,7 +94,7 @@ events.clear()
 frame(1<<20,mode=2,coords=(40,20))
 frame(new_up=1<<20,mode=2,coords=(40,20))
 assert events==[]
-print("PASS: menu arrows, cancel/confirm, key release after state changes and the two team touch buttons")
+print("PASS: menu arrows, cancel/confirm, key release after state changes and removed top-row team touch buttons")
 
 # Exercise the actual contextual keyboard toggle through ctr_IN_Frame.
 def keyboard_on(): return cpu.mem_read(symbols["keyboard_enabled"],1) != b"\0"
