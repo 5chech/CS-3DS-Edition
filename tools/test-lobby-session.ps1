@@ -47,9 +47,10 @@ try{
   $lines=@('wait','wait','set cz_test_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"')
   if($role -eq 'host'){
    $lines+=('rcon_password '+$pass)
-   $lines+='alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;cmd cz_ready;cmd cz_start;echo CZ_HOST_READY"'
+   $lines+='alias cz_mapcheck_play "cl_timeout 60;cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;cmd cz_ready;cmd cz_start;echo CZ_HOST_READY"'
    $lines+="cz_lan_host $Map $TeamSize $Difficulty"
   }else{
+   $lines+='cl_timeout 5'
    $lines+='alias cz_patrol "cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle"'
    $lines+=('alias cz_mapcheck_play "cz_settle;jointeam '+$JoinTeam+';cz_settle;joinclass 1;cz_settle;cmd cz_start;cmd cz_joining;cmd cz_ready;echo CZ_JOIN_READY;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;+attack;cz_settle;cz_settle;-attack;echo CZ_JOIN_PLAYED"')
    $lines+='cz_lan_join 127.0.0.1'
@@ -85,6 +86,8 @@ try{
  Wait-For {(Console join) -match 'CZ_JOIN_PLAYED' -and (Phase join) -match 'phase=weapon_timing event=events/'} 'remote shooting' 100
  Wait-For {(Phase host) -match ('phase=lan_population humans=2 bots='+($TeamSize*2-2)+' target='+($TeamSize*2-2)+' ct='+$TeamSize+' t='+$TeamSize)} 'full teams after human admission'
  if((Phase host) -notmatch 'phase=lan_bot_slot_reclaimed'){throw 'No verified bot slot reclaimed'}
+ if((Console host) -match 'Unable to create bot: pfnCreateFakeClient'){throw 'Bot attempted to take pending human slot'}
+ if((Phase join) -notmatch 'phase=lan_load_complete seconds=[0-9.]+ keepalives=[1-9]'){throw 'No cold-load keepalive evidence'}
  $before=Phase host
  if($before -notmatch 'phase=lan_population humans=2'){throw 'Two human population missing'}
  if($Difficulty -eq -2){
@@ -102,6 +105,6 @@ try{
  Host-Command 'quit'
  Wait-For {(Phase join) -match 'phase=lan_host_left'} 'client host-ended notice'
  Wait-For {(Phase host) -match 'phase=process_exit failed=0'} 'clean host exit'
- [ordered]@{status='lobby_match_pass';map=$Map;teamSize=$TeamSize;joinTeam=$JoinTeam;mismatchRejected=$true;difficulty=$Difficulty;sha256=(Get-FileHash $binary).Hash.ToLowerInvariant();hostLog=$logs.host.Name;joinLog=$logs.join.Name;soloStartBlocked=$true;clientHostCommandsBlocked=$true;unreadyStartBlocked=$true;closedJoinBlocked=$true;everyoneReadyStarted=$true;remoteFired=$true;fullTeamsBeforeJoin=$true;botSlotReclaimed=$true;fullTeamsAfterJoin=$true;teamSwitchRebalanced=$true;hostExitNotice=$true;hostCleanExit=$true}|ConvertTo-Json|Set-Content $reportPath
+ [ordered]@{status='lobby_match_pass';map=$Map;teamSize=$TeamSize;joinTeam=$JoinTeam;mismatchRejected=$true;difficulty=$Difficulty;sha256=(Get-FileHash $binary).Hash.ToLowerInvariant();hostLog=$logs.host.Name;joinLog=$logs.join.Name;soloStartBlocked=$true;clientHostCommandsBlocked=$true;unreadyStartBlocked=$true;closedJoinBlocked=$true;everyoneReadyStarted=$true;remoteFired=$true;loadingTimeoutTestSeconds=5;loadingKeepalives=$true;noPendingBotAttempts=$true;fullTeamsBeforeJoin=$true;botSlotReclaimed=$true;fullTeamsAfterJoin=$true;teamSwitchRebalanced=$true;hostExitNotice=$true;hostCleanExit=$true}|ConvertTo-Json|Set-Content $reportPath
  Write-Output 'PASS: real UDP ready/unready/start authority, closed joining, match combat and host-ended notice'
 }finally{foreach($role in @('host','join')){Remove-Item -LiteralPath (Join-Path $root "$role/user/sdmc/3ds/cz3ds/runtime/cstrike/cz-test-mode.flag") -ErrorAction SilentlyContinue};foreach($p in $processes.Values){if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}}

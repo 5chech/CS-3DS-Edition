@@ -78,7 +78,7 @@ invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
 assert commands.pop()=='endgame;wait;cl_allowdownload 0;cl_updaterate 30;cl_cmdrate 30;ex_interp 0.1;connect 192.168.1.10:27015\n'
 assert invoke('CZLAN_Approved',*words('192.168.1.10'))==1
 assert invoke('CZLAN_Approved',*words('192.168.1.11'))==0
-# Browsing polls indefinitely at three seconds, expires peers after nine.
+# Browsing polls indefinitely at three seconds, retains hosts through missed replies, then expires after 60 seconds.
 call('CZLAN_Scan');call('CZLAN_Tick');nonce=get(sym['nonce'])
 call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 0'))
 invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
@@ -86,8 +86,12 @@ assert call('CZLAN_PeerOpen',0)==0
 call('CZLAN_Join',0);assert not commands and 'closed joining' in string(call('CZLAN_Status'))
 n=len(probes)
 cpu.mem_write(realtime,struct.pack('<d',103.1));call('CZLAN_Tick')
-cpu.mem_write(realtime,struct.pack('<d',103.7));call('CZLAN_Tick');assert len(probes)==n+1
-cpu.mem_write(realtime,struct.pack('<d',110.1));call('CZLAN_Tick');assert call('CZLAN_PeerCount')==0
+cpu.mem_write(realtime,struct.pack('<d',103.7));call('CZLAN_Tick');assert len(probes)==n+2
+cpu.mem_write(realtime,struct.pack('<d',110.1));call('CZLAN_Tick');assert call('CZLAN_PeerCount')==1
+# A reply from the preceding sweep is accepted while browsing, refreshing the row.
+old=get(sym['previousNonce']);call('Cmd_TokenizeString',text(f'cz_offer {old} {identity} de_dust2 1'))
+invoke('CZLAN_ClientPacket',*words('192.168.1.10'));assert call('CZLAN_PeerCount')==1
+cpu.mem_write(realtime,struct.pack('<d',171));call('CZLAN_Tick');assert call('CZLAN_PeerCount')==0
 call('CZLAN_Cancel')
 # Native readiness messages are length/range checked, no remote host controls.
 payload=alloc(11)

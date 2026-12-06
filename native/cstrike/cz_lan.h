@@ -54,3 +54,7 @@ const char *CZLAN_HostAddress(void);
 }
 #endif
 #endif
+
+double CZLAN_LoadBegin(void);
+void CZLAN_LoadKeepalive(void);
+void CZLAN_LoadEnd(double start);

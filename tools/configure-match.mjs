@@ -1,5 +1,11 @@
 import fs from 'node:fs';import path from 'node:path';
 export function configureMatch(root,edit) {
+ const main='Xash3DS/engine/client/cl_main.c';
+ for(const name of ['CL_PrepSound','CL_PrepVideo'])edit(main,'void '+name+'( void )\n{','void '+name+'( void )\n{\n double czLoadStart=CZLAN_LoadBegin();');
+ edit(main,'cl.sound_index[i+1] = S_RegisterSound( cl.sound_precache[i+1] );','cl.sound_index[i+1] = S_RegisterSound( cl.sound_precache[i+1] );\n CZLAN_LoadKeepalive();');
+ edit(main,'Mod_RegisterModel( mdlname, i+1 );','Mod_RegisterModel( mdlname, i+1 );\n CZLAN_LoadKeepalive();');
+ edit(main,'cl.audio_prepped = true;','CZLAN_LoadEnd(czLoadStart);\n cl.audio_prepped = true;');
+ edit(main,'cl.video_prepped = true;','CZLAN_LoadEnd(czLoadStart);\n cl.video_prepped = true;');
  const network='Xash3DS/engine/common/network.c';
  edit(network,'int NET_CZActive(void) { return !noip; }',String.raw`int NET_CZActive(void) { return !noip; }
  int NET_CZScanAddress(int index,netadr_t *address)

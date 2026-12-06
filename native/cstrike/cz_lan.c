@@ -14,7 +14,7 @@
 typedef struct { netadr_t address; char text[32], map[32], identity[80]; int open; double seen; } Peer;
 static Peer peers[3];
 static int peerCount, scanning, pendingJoin, retries;
-static unsigned nonce;
+static unsigned nonce, previousNonce;
 static double deadline, nextSend, nextSweep;
 static int sweepIndex;
 static netadr_t target, approved;
@@ -105,7 +105,7 @@ void CZLAN_Tick(void)
     if (!scanning && !pendingJoin) return;
     if(scanning) {
         for(int i=0;i<peerCount;) {
-            if(host.realtime-peers[i].seen>9) {memmove(&peers[i],&peers[i+1],(--peerCount-i)*sizeof(Peer));CZUI_Refresh();}
+            if(host.realtime-peers[i].seen>60) {memmove(&peers[i],&peers[i+1],(--peerCount-i)*sizeof(Peer));CZUI_Refresh();}
             else ++i;
         }
         if(CZCS_AutoJoin())for(int i=0;i<peerCount;++i)if(CZLAN_PeerCompatible(i) && CZLAN_PeerOpen(i)){CZLAN_Join(i);return;}
@@ -124,7 +124,8 @@ void CZLAN_Tick(void)
         if(host.realtime<nextSend || sweepIndex>=0)return;
         nextSend=host.realtime+3; ++retries;
         if(!peerCount && retries>1)Status("No games found. Searching...");
-        nonce++;sweepIndex=0;nextSweep=0;
+        previousNonce=nonce;nonce++;sweepIndex=0;nextSweep=0;
+        for(int i=0;i<peerCount;++i)SendProbe(peers[i].address);
         if(retries<=3)CZDiag_Log("phase=lan_scan cycle=%d fallback=local_subnet port=27015",retries);
         netadr_t broadcast={0};broadcast.type=NA_BROADCAST;broadcast.port=BF_BigShort(27015);SendProbe(broadcast);
         return;
@@ -148,7 +149,8 @@ int CZLAN_ClientPacket(netadr_t from)
 {
     if (strcmp(Cmd_Argv(0),"cz_offer")) return 0;
     if ((!scanning && !pendingJoin) || Cmd_Argc()!=5 || from.type!=NA_IP || from.port!=(word)BF_BigShort(27015)) return 1;
-    if (strtoul(Cmd_Argv(1),NULL,10)!=nonce) return 1;
+    unsigned replyNonce=strtoul(Cmd_Argv(1),NULL,10);
+    if(replyNonce!=nonce && !(scanning && replyNonce==previousNonce))return 1;
     const char *identity=Cmd_Argv(2), *map=Cmd_Argv(3);
     int known=0;
     for (int i=0;i<CZLAN_MapCount();++i) if (!strcmp(map,czMaps[i].name)) known=1;
@@ -209,3 +211,23 @@ void CZLAN_HostLeft(void){
 }
 
 void CZLAN_ClearLobby(void){haveLobby=0;}
+
+int CZLAN_BotSlotAvailable(void) {
+ for(int i=0;i<sv_maxclients->integer;++i)if(svs.clients[i].state==cs_free)return 1;
+ return 0;
+}
+static double loadNext;
+static int loadPackets;
+void CZLAN_LoadKeepalive(void) {
+ if(SV_Active() || cls.demoplayback || cls.state<ca_connected || NET_IsLocalAddress(cls.netchan.remote_address))return;
+ double now=Sys_DoubleTime();if(now<loadNext)return;loadNext=now+0.5;
+ byte nop=clc_nop;Netchan_Transmit(&cls.netchan,1,&nop);++loadPackets;
+}
+double CZLAN_LoadBegin(void){loadPackets=0;loadNext=0;CZLAN_LoadKeepalive();return Sys_DoubleTime();}
+void CZLAN_LoadEnd(double start) {
+ if(SV_Active() || cls.demoplayback || cls.state<ca_connected || NET_IsLocalAddress(cls.netchan.remote_address))return;
+ double elapsed=Sys_DoubleTime()-start;
+ // A synchronous local asset stall is not evidence of remote packet loss.
+ if(elapsed>0)cls.netchan.last_received+=elapsed;
+ CZLAN_LoadKeepalive();CZDiag_Log("phase=lan_load_complete seconds=%.3f keepalives=%d",elapsed,loadPackets);
+}

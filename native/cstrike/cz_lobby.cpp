@@ -97,7 +97,8 @@ bool CZLobby_Think() {
  return CZLobby_Waiting();
 }
 
-// Quotas include humans; fill only in the lobby or the next round's freeze time.
+extern "C" int CZLAN_BotSlotAvailable(void);
+// Quotas include humans; refill only in the lobby or round-restart window.
 bool CZLobby_BalanceBots() {
  if(!enabled)return false;
  if(!CVAR_GET_FLOAT("cz_fill_bots"))return true;
@@ -119,7 +120,7 @@ bool CZLobby_BalanceBots() {
  }
  if(ct>cap){UTIL_KickBotFromTeam(CT);return true;}
  if(t>cap){UTIL_KickBotFromTeam(TERRORIST);return true;}
- if(humans+bots>=gpGlobals->maxClients)return true;
+ if(humans+bots>=gpGlobals->maxClients || !CZLAN_BotSlotAvailable())return true;
  if(ct<cap && (ct<=t || t>=cap))CCSBotManager::BotAddCommand(BOT_TEAM_CT);
  else if(t<cap)CCSBotManager::BotAddCommand(BOT_TEAM_T);
  return true;
