@@ -1,0 +1,17 @@
+# CZ3DS
+
+An experimental Counter-Strike 1.6 port for New Nintendo 3DS, built on Xash3DS with a native handheld interface. It is in beta. Offline maps and bots have been tested on hardware; local Wi-Fi play has been tested with a New 3DS host and an Azahar client. Automatic discovery and first-join reliability against a physical host remain under test.
+
+## Build
+
+Install devkitPro/devkitARM and Node.js. Clone this repository with its pinned submodules, supply your own legally obtained Counter-Strike and Half-Life data in `Half-Life/`, then run `node tools/sources.mjs check` and `./tools/build-cstrike.ps1` in PowerShell. Build and packaging details are in the scripts. Game assets are deliberately absent from this repository.
+
+## Install
+
+For an available compiled build, copy `sd-card/3ds/cz3ds/cz3ds.3dsx` to the same path on the 3DS SD card. The application also needs data derived from your own game installation in `3ds/cz3ds/runtime/`. Launch the 3DSX through Homebrew Launcher on a New Nintendo 3DS. Both players in a Wi-Fi match need the same executable and game data. This beta does not include a CIA.
+
+## Status
+
+The current source version is `0.23.0-beta`. Six participants are supported per match. Bots work on maps with compatible navigation data; some maps cannot use them. Local Wi-Fi requires both devices on the same network. Physical two-console play and the first-shot performance hitch remain unverified or unresolved. See [CHANGELOG.md](CHANGELOG.md) for published milestones.
+
+Third-party source remains in its upstream repositories as pinned submodules. No proprietary game files are included.

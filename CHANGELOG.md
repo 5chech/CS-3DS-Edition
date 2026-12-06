@@ -1,0 +1,21 @@
+# Changelog
+
+Only selected beta milestones are listed. The Git history retains source changes between them.
+
+## 0.23.0-beta — 6 December 2026
+
+- Improved host discovery retention and protected remote map loading from client timeouts.
+- Prevented bots from taking a pending human connection slot.
+- Continued the six-player local Wi-Fi beta. Normal-speed two-emulator joining and match play passed; physical-host discovery still needs testing.
+
+## 0.19.0-beta — 3 December 2026
+
+- Introduced version-checked local Wi-Fi hosting and joining.
+- Added map selection and bot setup for local matches.
+- Real 3DS to emulator joining was tested by manually entering the host address.
+
+## 0.16.0-beta — 3 December 2026
+
+- Introduced an offline Dust II bot pilot and handheld match controls.
+- Added a live scoreboard and bot setup controls.
+- Bot installation and gameplay were tested on a New Nintendo 3DS.
