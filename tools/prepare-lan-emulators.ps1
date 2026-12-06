@@ -16,6 +16,7 @@ foreach($role in @('host','join')) {
  }
  $user=Join-Path $dir 'user';New-Item -ItemType Directory -Force -Path "$user/config" | Out-Null
  Copy-Item "$origin/user/config/qt-config.ini" "$user/config/qt-config.ini" -Force
+ & (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $dir
  $runtime=Join-Path $dir 'user/sdmc/3ds/cz3ds/runtime'
  foreach($game in @('cstrike','valve')) {
   $source=Join-Path $origin "user/sdmc/3ds/cz3ds/runtime/$game"

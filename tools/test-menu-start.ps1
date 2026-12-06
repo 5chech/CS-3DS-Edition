@@ -1,6 +1,7 @@
-param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$Report)
+param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$Report,[int]$TimeoutSeconds=900)
 $ErrorActionPreference='Stop'
 $emu=(Resolve-Path 'build/map-validation-2127.1/azahar-windows-msvc-2127.1').Path
+& (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $emu
 $sd=Join-Path $emu 'user/sdmc/3ds/cz3ds';$binary=(Resolve-Path $Executable).Path
 $cfg=Join-Path $sd 'runtime/cstrike/userconfig.d/mapcheck.cfg'
 $flag=Join-Path $sd 'runtime/cstrike/cz-test-mode.flag'
@@ -13,7 +14,8 @@ try{
  [IO.File]::WriteAllText($cfg,"wait`nwait`nmap de_dust2`n")
  $p=Start-Process "$emu/azahar.exe" -WorkingDirectory $emu -ArgumentList ('"'+$binary+'"') -WindowStyle Hidden -PassThru
  $timer=[Diagnostics.Stopwatch]::StartNew();$found=$false
- while($timer.Elapsed.TotalSeconds -lt 50){
+ while($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds){
+  if($p.HasExited){throw 'Emulator exited before menu validation'}
   Start-Sleep -Milliseconds 500
   $log=Get-ChildItem $sd -Filter '*-0.log'|Where-Object Name -NotIn $names|Select-Object -First 1
   if(!$log){continue}

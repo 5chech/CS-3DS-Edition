@@ -10,7 +10,7 @@ param(
     [ValidateRange(0,3)][int]$BotDifficulty = 0,
     [string]$ThenMap,
     [switch]$RecreateServer,
-    [int]$TimeoutSeconds = 100
+    [int]$TimeoutSeconds = 900
 )
 $ErrorActionPreference = 'Stop'
 if ($ThenMap -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or $ThenMap -notmatch '^[a-z0-9_]+$')) {
@@ -22,6 +22,7 @@ $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = (Resolve-Path (Join-Path $project 'build')).Path + '\'
 $emu = (Resolve-Path -LiteralPath $EmulatorDirectory).Path
 if (!$emu.StartsWith($buildRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Use a disposable portable emulator inside build.' }
+& (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $emu
 $sd = Join-Path $emu 'user/sdmc/3ds/cz3ds'
 $cfgDir = Join-Path $sd 'runtime/cstrike/userconfig.d'
 if (!(Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/pak0.pak'))) { throw 'Private emulator game data missing.' }

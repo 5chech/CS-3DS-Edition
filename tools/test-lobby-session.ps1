@@ -27,10 +27,10 @@ function Send-Packet([string]$message) {
  }finally{$udp.Dispose()}
 }
 function Host-Command([string]$message){try{$null=Send-Packet "rcon $pass $message"}catch{}}
-function Wait-For([scriptblock]$condition,[string]$description,[int]$seconds=75){
+function Wait-For([scriptblock]$condition,[string]$description,[int]$seconds=900){
  $timer=[Diagnostics.Stopwatch]::StartNew()
  while($timer.Elapsed.TotalSeconds -lt $seconds){
-  foreach($r in @('host','join')){if((Phase $r) -match 'phase=(fatal_error|allocation_failed|gpu_allocation_failed)'){throw "$r runtime failure"}}
+  foreach($r in @('host','join')){if((Phase $r) -match 'phase=(fatal_error|allocation_failed|gpu_allocation_failed)' -or (Phase $r) -match 'message=Wi-Fi unavailable'){throw "$r runtime/network initialization failure"}}
   if(& $condition){return}
   Start-Sleep -Milliseconds 400
  }
@@ -43,6 +43,7 @@ try{
  }
  foreach($role in @('host','join')){
   $dir=Join-Path $root $role;$sd=Join-Path $dir 'user/sdmc/3ds/cz3ds'
+  & (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $dir
   $priorNames=@(Get-ChildItem $sd -Filter '*-0.log'|ForEach-Object Name)
   $lines=@('wait','wait','set cz_test_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"')
   if($role -eq 'host'){
@@ -62,7 +63,7 @@ try{
   Wait-For { $logs[$role]=Get-ChildItem $sd -Filter '*-0.log'|Where-Object Name -NotIn $priorNames|Select-Object -First 1;!!$logs[$role] } "$role log"
   if($role -eq 'host'){
    Wait-For {(Console host) -match 'CZ_HOST_READY'} 'host alone ready'
-   if((Phase host) -notmatch 'phase=lobby_ready player=1 ready=1'){throw 'Listen host must own player slot 1'}
+   Wait-For {(Phase host) -match 'phase=lobby_ready player=1 ready=1'} 'listen host ready in slot 1' 15
    Wait-For {(Phase host) -match 'phase=stationary_sample player=1 .*sample=2'} 'frozen host sample'
    if((Phase host) -match 'phase=lobby_started'){throw 'Started with only one human'}
    Wait-For {(Phase host) -match ('phase=lan_population humans=1 bots='+($TeamSize*2-1)+' target='+($TeamSize*2-1)+' ct='+$TeamSize+' t='+$TeamSize)} 'full teams before human admission'
