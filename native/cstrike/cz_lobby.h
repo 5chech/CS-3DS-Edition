@@ -6,3 +6,7 @@ bool CZLobby_Command(CBasePlayer *player,const char *command);
 void CZLobby_Player(CBasePlayer *player);
 bool CZLobby_Waiting();
 bool CZLobby_ReserveSlot();
+
+bool CZLobby_BalanceBots();
+
+void CZLobby_Round();

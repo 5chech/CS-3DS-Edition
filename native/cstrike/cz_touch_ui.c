@@ -433,8 +433,8 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         if(!scoreCount)Label(p,12,waiting ? 60 : 50,290,"Waiting for player scores",DIM);
         if(waiting) {
             int host=CZLAN_IsHost();
-            GameAction(p,4,148,host ? 152 : 312,30,CZLAN_CanReady() ? CZLAN_Ready() ? "Ready - tap to undo" : "Ready up" : "Choose team first",CZLAN_CanReady());
-            if(CZLAN_CanReady()){int w=host?152:312;uint16_t color=CZLAN_Ready()?READY:NOT_READY;Frame(p,4,148,w,30,PANEL,color,color);Label(p,13,159,w-18,CZLAN_Ready()?"Ready - tap to undo":"Ready up",color);}
+            GameAction(p,4,148,host ? 152 : 312,30,CZLAN_CanReady() ? CZLAN_Ready() ? "Ready" : "Not ready" : "Choose team first",CZLAN_CanReady());
+            if(CZLAN_CanReady()){int w=host?152:312;uint16_t color=CZLAN_Ready()?READY:NOT_READY;Frame(p,4,148,w,30,PANEL,color,color);Label(p,13,159,w-18,CZLAN_Ready()?"Ready":"Not ready",color);}
             if(host)GameAction(p,164,148,152,30,"Start match",CZLAN_CanStart());
         }
     } else if (game) {

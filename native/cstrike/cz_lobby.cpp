@@ -4,7 +4,7 @@
 static bool enabled, started, joining=true;
 static bool ready[33], ownedFreeze[33];
 static int lastTeam[33], message;
-static float nextUpdate;
+static float nextUpdate, balanceUntil;
 static unsigned sampled[33];
 static float firstSample[33];
 static CBasePlayer *Player(int index) {
@@ -24,7 +24,7 @@ static void Counts(int &eligible,int &countReady,int &potential) {
  }
 }
 void CZLobby_Reset() {
- enabled=CVAR_GET_FLOAT("cz_lan_match")==1; started=!enabled; joining=true; nextUpdate=0;
+ enabled=CVAR_GET_FLOAT("cz_lan_match")==1; started=!enabled; joining=true; nextUpdate=balanceUntil=0;
  memset(sampled,0,sizeof(sampled));
  memset(ready,0,sizeof(ready));memset(ownedFreeze,0,sizeof(ownedFreeze));memset(lastTeam,-1,sizeof(lastTeam));
  message=REG_USER_MSG("CZLobby",11);
@@ -95,4 +95,44 @@ bool CZLobby_Think() {
   }
  }
  return CZLobby_Waiting();
+}
+
+// Quotas include humans; fill only in the lobby or the next round's freeze time.
+bool CZLobby_BalanceBots() {
+ if(!enabled)return false;
+ if(!CVAR_GET_FLOAT("cz_fill_bots"))return true;
+ if(!CZLobby_Waiting() && gpGlobals->time>=balanceUntil)return true;
+ int ct=0,t=0,humans=0,bots=0;
+ for(int i=1;i<=gpGlobals->maxClients;++i) {
+  CBasePlayer *p=Player(i);if(!p)continue;
+  if(p->m_iTeam==CT)++ct;if(p->m_iTeam==TERRORIST)++t;
+  if(p->IsBot())++bots;else ++humans;
+ }
+ // Preserve the listen host as player 1 before any bot can claim a slot.
+ if(humans==0)return true;
+ const int cap=gpGlobals->maxClients/2;
+ if(ct>=cap && t>=cap)balanceUntil=0;
+ static int lastCT=-1,lastT=-1,lastHumans=-1,lastBots=-1;
+ if(ct!=lastCT || t!=lastT || humans!=lastHumans || bots!=lastBots) {
+  lastCT=ct;lastT=t;lastHumans=humans;lastBots=bots;
+  CZDiag_Log("phase=lan_population humans=%d bots=%d target=%d ct=%d t=%d",humans,bots,gpGlobals->maxClients-humans,ct,t);
+ }
+ if(ct>cap){UTIL_KickBotFromTeam(CT);return true;}
+ if(t>cap){UTIL_KickBotFromTeam(TERRORIST);return true;}
+ if(humans+bots>=gpGlobals->maxClients)return true;
+ if(ct<cap && (ct<=t || t>=cap))CCSBotManager::BotAddCommand(BOT_TEAM_CT);
+ else if(t<cap)CCSBotManager::BotAddCommand(BOT_TEAM_T);
+ return true;
+}
+
+void CZLobby_Round() {
+ if(!enabled)return;
+ balanceUntil=gpGlobals->time+4.0f;
+ // Refill before the ordinary RestartRound respawn pass, even with freezetime 0.
+ // Bounded retries allow slots still in normal zombie cleanup to become reusable.
+ for(int i=0;i<gpGlobals->maxClients;++i) {
+  int before=UTIL_BotsInGame();CZLobby_BalanceBots();
+  if(UTIL_BotsInGame()==before)break;
+ }
+ CZDiag_Log("phase=lan_round_balance bots=%d",UTIL_BotsInGame());
 }

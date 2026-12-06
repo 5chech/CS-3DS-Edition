@@ -61,8 +61,10 @@ try{
   Wait-For { $logs[$role]=Get-ChildItem $sd -Filter '*-0.log'|Where-Object Name -NotIn $priorNames|Select-Object -First 1;!!$logs[$role] } "$role log"
   if($role -eq 'host'){
    Wait-For {(Console host) -match 'CZ_HOST_READY'} 'host alone ready'
+   if((Phase host) -notmatch 'phase=lobby_ready player=1 ready=1'){throw 'Listen host must own player slot 1'}
    Wait-For {(Phase host) -match 'phase=stationary_sample player=1 .*sample=2'} 'frozen host sample'
    if((Phase host) -match 'phase=lobby_started'){throw 'Started with only one human'}
+   Wait-For {(Phase host) -match ('phase=lan_population humans=1 bots='+($TeamSize*2-1)+' target='+($TeamSize*2-1)+' ct='+$TeamSize+' t='+$TeamSize)} 'full teams before human admission'
    $response=Send-Packet 'connect 48 27005 1 "\name\Old client" 0 "\cz\cs-0019"'
    if($response -notmatch 'Incompatible CZ3DS'){throw 'Old build not rejected'}
    Host-Command 'cmd cz_joining'
@@ -81,6 +83,8 @@ try{
  Host-Command 'cmd cz_ready';Host-Command 'cmd cz_start'
  Wait-For {(Phase host) -match 'phase=lobby_started humans=2'} 'start with everyone ready'
  Wait-For {(Console join) -match 'CZ_JOIN_PLAYED' -and (Phase join) -match 'phase=weapon_timing event=events/'} 'remote shooting' 100
+ Wait-For {(Phase host) -match ('phase=lan_population humans=2 bots='+($TeamSize*2-2)+' target='+($TeamSize*2-2)+' ct='+$TeamSize+' t='+$TeamSize)} 'full teams after human admission'
+ if((Phase host) -notmatch 'phase=lan_bot_slot_reclaimed'){throw 'No verified bot slot reclaimed'}
  $before=Phase host
  if($before -notmatch 'phase=lan_population humans=2'){throw 'Two human population missing'}
  if($Difficulty -eq -2){
@@ -91,9 +95,13 @@ try{
   }
   if($pairs -lt 1 -or $before -match 'phase=bot_attack'){throw 'Neutral stationary evidence missing or attacked'}
  }
+ $balanceOffset=(Phase host).Length
+ Host-Command 'cmd jointeam 1';Start-Sleep -Seconds 1;Host-Command 'cmd joinclass 1'
+ Start-Sleep -Seconds 1;Host-Command 'sv_restartround 1'
+ Wait-For { ((Phase host).Substring($balanceOffset)) -match ('phase=lan_population humans=2 bots='+($TeamSize*2-2)+' target='+($TeamSize*2-2)+' ct='+$TeamSize+' t='+$TeamSize) } 'team-switch rebalance at next round'
  Host-Command 'quit'
  Wait-For {(Phase join) -match 'phase=lan_host_left'} 'client host-ended notice'
  Wait-For {(Phase host) -match 'phase=process_exit failed=0'} 'clean host exit'
- [ordered]@{status='lobby_match_pass';map=$Map;teamSize=$TeamSize;joinTeam=$JoinTeam;mismatchRejected=$true;difficulty=$Difficulty;sha256=(Get-FileHash $binary).Hash.ToLowerInvariant();hostLog=$logs.host.Name;joinLog=$logs.join.Name;soloStartBlocked=$true;clientHostCommandsBlocked=$true;unreadyStartBlocked=$true;closedJoinBlocked=$true;everyoneReadyStarted=$true;remoteFired=$true;hostExitNotice=$true;hostCleanExit=$true}|ConvertTo-Json|Set-Content $reportPath
+ [ordered]@{status='lobby_match_pass';map=$Map;teamSize=$TeamSize;joinTeam=$JoinTeam;mismatchRejected=$true;difficulty=$Difficulty;sha256=(Get-FileHash $binary).Hash.ToLowerInvariant();hostLog=$logs.host.Name;joinLog=$logs.join.Name;soloStartBlocked=$true;clientHostCommandsBlocked=$true;unreadyStartBlocked=$true;closedJoinBlocked=$true;everyoneReadyStarted=$true;remoteFired=$true;fullTeamsBeforeJoin=$true;botSlotReclaimed=$true;fullTeamsAfterJoin=$true;teamSwitchRebalanced=$true;hostExitNotice=$true;hostCleanExit=$true}|ConvertTo-Json|Set-Content $reportPath
  Write-Output 'PASS: real UDP ready/unready/start authority, closed joining, match combat and host-ended notice'
 }finally{foreach($role in @('host','join')){Remove-Item -LiteralPath (Join-Path $root "$role/user/sdmc/3ds/cz3ds/runtime/cstrike/cz-test-mode.flag") -ErrorAction SilentlyContinue};foreach($p in $processes.Values){if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}}

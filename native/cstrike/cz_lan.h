@@ -24,6 +24,7 @@ int NET_CZEnable(int hosting);
 void NET_CZDisable(void);
 const char *NET_CZIP(void);
 int NET_CZActive(void);
+int NET_CZScanAddress(int index,netadr_t *address);
 int CZLAN_Compatible(const char *identity);
 const char *CZLAN_Identity(void);
 int CZLAN_MapCount(void);

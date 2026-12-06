@@ -31,6 +31,7 @@ ready=1
 hook('NET_CZEnable',lambda:ready)
 hook('NET_CZDisable',lambda:0)
 hook('NET_CZIP',lambda:text('192.168.1.10'))
+hook('NET_CZScanAddress',lambda:0)
 hook('FS_FileExists',lambda:1)
 hook('SV_Active',lambda:1)
 count=call('CZLAN_MapCount')
@@ -74,7 +75,7 @@ call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 1'))
 invoke('CZLAN_ClientPacket',*words('192.168.1.11'))
 assert not commands
 invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
-assert commands.pop()=='endgame;wait;cl_allowdownload 0;connect 192.168.1.10:27015\n'
+assert commands.pop()=='endgame;wait;cl_allowdownload 0;cl_updaterate 30;cl_cmdrate 30;ex_interp 0.1;connect 192.168.1.10:27015\n'
 assert invoke('CZLAN_Approved',*words('192.168.1.10'))==1
 assert invoke('CZLAN_Approved',*words('192.168.1.11'))==0
 # Browsing polls indefinitely at three seconds, expires peers after nine.
@@ -84,7 +85,8 @@ invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
 assert call('CZLAN_PeerOpen',0)==0
 call('CZLAN_Join',0);assert not commands and 'closed joining' in string(call('CZLAN_Status'))
 n=len(probes)
-cpu.mem_write(realtime,struct.pack('<d',103.1));call('CZLAN_Tick');assert len(probes)==n+1
+cpu.mem_write(realtime,struct.pack('<d',103.1));call('CZLAN_Tick')
+cpu.mem_write(realtime,struct.pack('<d',103.7));call('CZLAN_Tick');assert len(probes)==n+1
 cpu.mem_write(realtime,struct.pack('<d',110.1));call('CZLAN_Tick');assert call('CZLAN_PeerCount')==0
 call('CZLAN_Cancel')
 # Native readiness messages are length/range checked, no remote host controls.

@@ -1,10 +1,11 @@
+import {configureMatch} from './configure-match.mjs';
 import {configurePolish} from './configure-polish.mjs';
 import {configureLobby} from './configure-lobby.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {lanMaps} from './lan-assets.mjs';
-const targets=['Xash3DS/engine/common/network.c','Xash3DS/engine/server/sv_client.c','Xash3DS/engine/server/sv_init.c','Xash3DS/engine/client/cl_main.c','Xash3DS/engine/common/netchan.h','Xash3DS/engine/client/cl_frame.c','Xash3DS/engine/platform/ctr/in_ctr.c','regamelite/dlls/bot/cs_bot_manager.cpp','regamelite/dlls/client.cpp','Xash3DS/mainui_3ds/menus/CreateGame.cpp','regamelite/dlls/bot/cs_bot_update.cpp','regamelite/dlls/Makefile.3ds','regamelite/dlls/multiplay_gamerules.cpp','csclient/cl_dll/cdll_int.cpp','Xash3DS/engine/client/cl_parse.c','Xash3DS/engine/common/host.c','Xash3DS/engine/client/gl_studio.c','csclient/cl_dll/hud/ammo.cpp','csclient/cl_dll/hud/hud_redraw.cpp','csclient/cl_dll/hud/flashlight.cpp','csclient/cl_dll/hud/status_icons.cpp','csclient/cl_dll/hud/statusbar.cpp','Xash3DS/engine/client/cl_game.c'];
+const targets=['Xash3DS/engine/common/network.c','Xash3DS/engine/server/sv_client.c','Xash3DS/engine/server/sv_init.c','Xash3DS/engine/client/cl_main.c','Xash3DS/engine/common/netchan.h','Xash3DS/engine/client/cl_frame.c','Xash3DS/engine/platform/ctr/in_ctr.c','regamelite/dlls/bot/cs_bot_manager.cpp','regamelite/dlls/client.cpp','Xash3DS/mainui_3ds/menus/CreateGame.cpp','regamelite/dlls/bot/cs_bot_update.cpp','regamelite/dlls/Makefile.3ds','regamelite/dlls/multiplay_gamerules.cpp','csclient/cl_dll/cdll_int.cpp','Xash3DS/engine/client/cl_parse.c','Xash3DS/engine/common/host.c','Xash3DS/engine/client/gl_studio.c','csclient/cl_dll/hud/ammo.cpp','csclient/cl_dll/hud/hud_redraw.cpp','csclient/cl_dll/hud/flashlight.cpp','csclient/cl_dll/hud/status_icons.cpp','csclient/cl_dll/hud/statusbar.cpp','Xash3DS/engine/client/cl_game.c','csclient/cl_dll/vgui_parser.cpp','csclient/cl_dll/hud/text_message.cpp'];
 export function restoreLan(root) {
  const dir=path.join(root,'lan-inputs');
  for(const f of targets) { const saved=path.join(dir,f); if(fs.existsSync(saved))fs.copyFileSync(saved,path.join(root,f)); }
@@ -14,10 +15,10 @@ export function configureLan(root) {
 
  const edit=(p,a,b)=>{const f=path.join(root,p);let s=fs.readFileSync(f,'utf8').replaceAll('\r\n','\n');if(s.includes(b))return;if(s.split(a).length!==2)throw Error('LAN patch context: '+p+' '+a.slice(0,60));fs.writeFileSync(f,s.replace(a,b));};
  const maps=lanMaps();
- const sources=['upstreams.json','tools/configure-cstrike.mjs','tools/configure-lan.mjs','tools/configure-lobby.mjs','tools/configure-polish.mjs','tools/lan-assets.mjs',...fs.readdirSync('native/cstrike').sort().map(f=>'native/cstrike/'+f)];
+ const sources=['upstreams.json','tools/configure-cstrike.mjs','tools/configure-lan.mjs','tools/configure-lobby.mjs','tools/configure-polish.mjs','tools/configure-match.mjs','tools/lan-assets.mjs',...fs.readdirSync('native/cstrike').sort().map(f=>'native/cstrike/'+f)];
  const hash=createHash('sha256'); for(const f of sources)hash.update(f).update(fs.readFileSync(f));
  const dataDigest=createHash('sha256').update(JSON.stringify(maps)); for(const f of ['BotProfile.db','BotChatter.db'])dataDigest.update(fs.readFileSync('Half-Life/czero/'+f)); const dataHash=dataDigest.digest('hex').slice(0,12);
- const identity='cs-0021-'+hash.digest('hex').slice(0,12)+'-'+dataHash;
+ const identity='cs-0022-'+hash.digest('hex').slice(0,12)+'-'+dataHash;
  for(const f of ['cz_lan.c','cz_lan.h'])fs.copyFileSync('native/cstrike/'+f,path.join(root,'Xash3DS/engine/platform/ctr',f));
  fs.writeFileSync(path.join(root,'Xash3DS/engine/platform/ctr/cz_lan_build.h'),'#define CZ_LAN_ID '+JSON.stringify(identity)+'\nstatic const struct { const char *name; int nav; } czMaps[] = {\n'+maps.map(m=>' {'+JSON.stringify(m.name)+','+(m.nav?1:0)+'},').join('\n')+'\n};\n');
  fs.writeFileSync(path.join(root,'lan-compatibility.json'),JSON.stringify({identity,maps,historyFrames:32},null,2));
@@ -84,4 +85,5 @@ void NET_Restart_f( void )
  edit(bot,'void CCSBotManager::ServerActivate()\n{','void CCSBotManager::ServerActivate()\n{\n if (CVAR_GET_FLOAT("cz_lan_match") == 1) CVAR_SET_FLOAT("bot_auto_vacate",1);');
  configureLobby(root,edit);
  configurePolish(root,edit);
+ configureMatch(root,edit);
 }

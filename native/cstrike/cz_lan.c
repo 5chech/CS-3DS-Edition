@@ -15,7 +15,8 @@ typedef struct { netadr_t address; char text[32], map[32], identity[80]; int ope
 static Peer peers[3];
 static int peerCount, scanning, pendingJoin, retries;
 static unsigned nonce;
-static double deadline, nextSend;
+static double deadline, nextSend, nextSweep;
+static int sweepIndex;
 static netadr_t target, approved;
 static int hasApproved;
 static unsigned char lobby[11];
@@ -70,7 +71,7 @@ int CZLAN_Start(int map, int teamSize, int level, int wifi)
 }
 static void SendProbe(netadr_t address)
 {
-    if(retries<=4)CZDiag_Log("phase=lan_probe nonce=%u target=%s",nonce,NET_AdrToString(address));
+    if(pendingJoin && retries<=4)CZDiag_Log("phase=lan_probe nonce=%u target=%s",nonce,NET_AdrToString(address));
     Netchan_OutOfBandPrint(NS_CLIENT,address,"cz_probe %u\n",nonce);
 }
 void CZLAN_Scan(void)
@@ -78,7 +79,7 @@ void CZLAN_Scan(void)
     peerCount=0; pendingJoin=0;
     if (!NET_CZEnable(0)) { scanning=0; Status("Wi-Fi unavailable. Check system connection."); return; }
     nonce=(unsigned)(host.realtime*1000)+nonce+1;
-    scanning=1; retries=0; deadline=0; nextSend=0;
+    scanning=1; retries=0; deadline=0; nextSend=nextSweep=0;sweepIndex=-1;
     Status("Searching for local games...");
 }
 void CZLAN_JoinAddress(const char *s)
@@ -108,10 +109,23 @@ void CZLAN_Tick(void)
             else ++i;
         }
         if(CZCS_AutoJoin())for(int i=0;i<peerCount;++i)if(CZLAN_PeerCompatible(i) && CZLAN_PeerOpen(i)){CZLAN_Join(i);return;}
-        if(host.realtime<nextSend)return;
+        if(sweepIndex>=0 && host.realtime>=nextSweep) {
+            nextSweep=host.realtime+0.08;
+            for(int n=0;n<8;++n) {
+                netadr_t address;
+                if(!NET_CZScanAddress(sweepIndex++,&address)){
+                    sweepIndex=-1;
+                    if(nextSend<host.realtime+0.5)nextSend=host.realtime+0.5;
+                    break;
+                }
+                SendProbe(address);
+            }
+        }
+        if(host.realtime<nextSend || sweepIndex>=0)return;
         nextSend=host.realtime+3; ++retries;
         if(!peerCount && retries>1)Status("No games found. Searching...");
-        nonce++;
+        nonce++;sweepIndex=0;nextSweep=0;
+        if(retries<=3)CZDiag_Log("phase=lan_scan cycle=%d fallback=local_subnet port=27015",retries);
         netadr_t broadcast={0};broadcast.type=NA_BROADCAST;broadcast.port=BF_BigShort(27015);SendProbe(broadcast);
         return;
     }
@@ -146,7 +160,7 @@ int CZLAN_ClientPacket(netadr_t from)
         if(!atoi(Cmd_Argv(4))){Status("Host has closed joining.");return 1;}
         approved=from; hasApproved=1;
         Status("Connecting...");
-        Cbuf_AddText(va("%scl_allowdownload 0;connect %s\n",SV_Active() ? "endgame;wait;" : "",NET_AdrToString(from)));
+        Cbuf_AddText(va("%scl_allowdownload 0;cl_updaterate 30;cl_cmdrate 30;ex_interp 0.1;connect %s\n",SV_Active() ? "endgame;wait;" : "",NET_AdrToString(from)));
         CZDiag_Log("phase=lan_preflight_ok map=%s",map);
         return 1;
     }
