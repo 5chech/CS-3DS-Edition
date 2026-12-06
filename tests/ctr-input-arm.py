@@ -43,7 +43,7 @@ hook("hidKeysDown",lambda:down)
 hook("hidKeysUp",lambda:up)
 hook("hidKeysHeld",lambda:held)
 hook("Joy_AxisMotionEvent",lambda:0)
-hook("DrawSubscreen",lambda:0)  # Framebuffer behavior has its own ARM regression.
+hook("CZUI_Present",lambda:0)  # Framebuffer behavior has its own ARM regression.
 hook("Key_Event",lambda:events.append((r(0),r(1))))
 hook("Key_GetBinding",lambda:0)
 hook("CZDiag_Log",lambda:0)
@@ -119,3 +119,18 @@ frame(1<<20,mode=1,coords=(250,225))
 frame(new_up=1<<20,mode=1,coords=(250,225))
 assert not keyboard_on()
 print("PASS: real keyboard open/hide touch paths and inactive team buttons while typing")
+
+# Ordinary game buttons leave blanking latched; Buy is an intentional wake.
+hook("gspLcdInit",lambda:0);hook("gspLcdExit",lambda:0)
+hook("GSPLCD_PowerOffBacklight",lambda:0);hook("GSPLCD_PowerOnBacklight",lambda:0)
+frame(mode=1)
+call_blank=symbols["CZUI_PanelTouch"]
+cpu.reg_write(UC_ARM_REG_R0,250);cpu.reg_write(UC_ARM_REG_R1,220)
+cpu.reg_write(UC_ARM_REG_SP,stack);cpu.reg_write(UC_ARM_REG_LR,end)
+cpu.emu_start(call_blank,end,count=100000)
+assert int.from_bytes(cpu.mem_read(symbols["blanked"],4),"little")==1
+frame(1<<8);frame(new_up=1<<8)
+assert int.from_bytes(cpu.mem_read(symbols["blanked"],4),"little")==1
+frame(1<<1);frame(new_up=1<<1)
+assert int.from_bytes(cpu.mem_read(symbols["blanked"],4),"little")==0
+print("PASS: firing preserves bottom blanking, physical Buy wakes it")

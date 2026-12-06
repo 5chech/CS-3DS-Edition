@@ -120,7 +120,11 @@ def save(name):
     folder.mkdir(exist_ok=True)
     image.save(folder/name)
 hook("gfxGetFramebuffer",lambda:fb)
-hook("gfxFlushBuffers",lambda:0)
+presented=[]
+hook("gspIsPresentPending",lambda:0)
+hook("GSPGPU_FlushDataCache",lambda:presented.append(("flush",r(0),r(1))))
+hook("gfxScreenSwapBuffers",lambda:presented.append(("swap",r(0),r(1))))
+hook("gspWaitForEvent",lambda:presented.append(("wait",r(0),r(1))))
 hook("FS_FileExists",lambda:0)
 customProfile=0
 hook("CZCS_Custom",lambda:customProfile)
@@ -156,7 +160,7 @@ hook("NET_CZEnable",lambda:0)
 assert call("CZUI_PanelTouch",250,42)==1
 draw()
 save("bottom-wifi-unavailable.png")
-assert call("CZUI_PanelTouch",155,44)==1
+assert call("CZUI_PanelTouch",155,225)==1
 for key in "192.168.1.10":
     index="123456789.0<".index(key)
     call("CZUI_PanelTouch",30+(index%3)*100,90+(index//3)*32)
@@ -212,6 +216,10 @@ for i in range(32): call("CZUI_ScoreRow",i,text("Player "+str(i)),i,i//2,25,1+i%
 call("CZUI_ScoreEnd")
 draw()
 save("bottom-score-stress.png")
+call("CZUI_PanelTouch",170,12);draw();save("bottom-score-page2.png")
+assert get(symbols["scorePage"])==1
+for _ in range(5):call("CZUI_PanelTouch",170,12)
+assert get(symbols["scorePage"])==0
 call("CZUI_ScoreBegin")
 for i,name in enumerate(["Player", "Alpha", "Bravo", "Charlie", "Delta", "Long name for clipping test"]):
     call("CZUI_ScoreRow",i,text(name),i*2,i,25+i,2 if i<3 else 1)
@@ -326,3 +334,44 @@ call("CZLAN_HostLeft");call("CZUI_SetContext",0)
 draw();save("bottom-host-left.png")
 call("CZUI_PanelTouch",100,175);draw();save("bottom-after-notice.png")
 print("PASS: hidden neutral gesture, ready/unready/start dock, spectator action and retained host-ended notice")
+
+# Complete-frame presentation and explicit network preference.
+auto_join=[0]
+hook("CZCS_AutoJoin",lambda:auto_join[0])
+hook("CZCS_ToggleAutoJoin",lambda:auto_join.__setitem__(0,1-auto_join[0]))
+call("CZUI_SetContext",0)
+call("CZUI_PanelTouch",40,225);call("CZUI_PanelRelease")
+call("CZUI_PanelTouch",255,40);draw();save("bottom-network.png")
+call("CZUI_PanelTouch",100,80)
+assert auto_join[0]==1
+draw();save("bottom-network-enabled.png")
+call("CZUI_PanelTouch",260,225)
+# Do not execute network sockets while drawing a disconnected browser.
+call("CZUI_PanelTouch",250,42);draw();save("bottom-search.png")
+call("CZUI_PanelTouch",250,44)
+call("CZUI_SetContext",1)
+call("CZUI_ClearMenu")
+for ready in [0,1]:
+    lobby([1,1,1,1,ready,2,ready+1,ready,3,1+ready*2,1])
+    draw();save("bottom-ready-color-"+str(ready)+".png")
+    actual=struct.unpack('<H',cpu.mem_read(fb+2*(4*240+239-148),2))[0]
+    rgb=(91,210,118) if ready else (237,102,88)
+    expected=((rgb[0]>>3)<<11)|((rgb[1]>>2)<<5)|(rgb[2]>>3)
+    assert actual==expected,(actual,expected)
+call("CZUI_Present",0,0)
+assert presented[-2:]==[("flush",fb,320*240*2),("swap",1,0)],presented[-2:]
+print("PASS: bottom-only complete-frame flush/flip/VBlank order, network page and readiness colors")
+
+back=fb+0x30000
+front_snapshot=bytes(cpu.mem_read(fb,320*240*2))
+hook("gfxGetFramebuffer",lambda:back)
+call("CZUI_Present",0,0)
+assert presented[-2]==("flush",back,320*240*2)
+assert bytes(cpu.mem_read(fb,320*240*2))==front_snapshot
+print("PASS: redraw fetches a fresh back buffer and leaves displayed pixels untouched")
+
+busy=[1,0]
+hook("gspIsPresentPending",lambda:busy.pop(0) if busy else 0)
+call("CZUI_Present",0,0)
+assert presented[-3:]==[("wait",2,1),("flush",back,320*240*2),("swap",1,0)]
+print("PASS: a pending flip waits for VBlank before reusing a buffer; idle redraws do not wait")

@@ -73,6 +73,13 @@ def cvstring(name):
     return arm["string"](call("Cvar_VariableString",text(name)))
 assert abs(float(cvstring("hud_scale")) - 0.60) < 1e-5
 assert abs(float(cvstring("cz_radar_size")) - 0.50) < 1e-5
+assert call("CZCS_AutoJoin")==0
+call("CZCS_ToggleAutoJoin")
+assert call("CZCS_AutoJoin")==1 and float(cvstring("cz_auto_join"))==1
+call("CZCS_RegisterSettings")
+assert call("CZCS_AutoJoin")==1
+call("CZCS_ToggleAutoJoin")
+assert call("CZCS_AutoJoin")==0
 call("CZCS_ToggleFPS")
 assert call("CZCS_ShowFPS") == 0 and float(cvstring("cl_showfps")) == 0
 call("CZCS_SetSize",1,1)

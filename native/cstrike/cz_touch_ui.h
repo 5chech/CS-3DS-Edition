@@ -22,6 +22,9 @@ int CZUI_HasMenu(void);
 int CZUI_Dirty(void);
 int CZUI_Wake(void);
 void CZUI_Draw(uint16_t *pixels, int keyboard);
+void CZUI_Present(int keyboard, int shift);
+void CZUI_Intermission(int active);
+void CZCS_WeaponSwitch(void);
 int CZUI_PanelTouch(int x, int y);
 void CZUI_Touch(int x, int y);
 #ifdef __cplusplus

@@ -26,7 +26,9 @@ static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
     {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},
     {"Up", "cz_key_up", 2, 8}, {"Down", "cz_key_down", 4, 9}
 };
-static convar_t *profile, *hudSize, *radarSize, *showFPS;
+static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin;
+static int switchingModel, switching;
+static double switchingUntil;
 
 static float Size(float value)
 {
@@ -39,6 +41,7 @@ void CZCS_RegisterSettings(void)
     hudSize = Cvar_Get("cz_hud_size", "0.600", CVAR_ARCHIVE, "Handheld HUD size");
     radarSize = Cvar_Get("cz_radar_size", "0.500", CVAR_ARCHIVE, "Handheld radar size");
     showFPS = Cvar_Get("cz_show_fps", "1", CVAR_ARCHIVE, "Handheld FPS overlay");
+    autoJoin = Cvar_Get("cz_auto_join", "0", CVAR_ARCHIVE, "Auto-join compatible hosts while browsing Wi-Fi games");
     for (int i = 0; i < CZCS_BUTTON_COUNT; ++i) {
         buttons[i].setting = Cvar_Get(buttons[i].variable, va("%d", buttons[i].standard),
             CVAR_ARCHIVE, "Action in the custom handheld profile");
@@ -107,4 +110,16 @@ void CZCS_ApplyDefaults(void)
     CZDiag_Log("phase=cs_controls_ready t1=%s t2=%s t3=%s t4=%s",
         Key_GetBinding(K_AUX17), Key_GetBinding(K_AUX18),
         Key_GetBinding(K_AUX19), Key_GetBinding(K_AUX20));
+}
+
+int CZCS_AutoJoin(void) { return autoJoin && autoJoin->integer!=0; }
+void CZCS_ToggleAutoJoin(void) { Cvar_SetFloat("cz_auto_join",!CZCS_AutoJoin()); }
+void CZCS_WeaponSwitch(void) {
+ switchingModel=clgame.viewent.curstate.modelindex;switching=1;switchingUntil=host.realtime+0.75;
+ clgame.viewent.curstate.effects &= ~EF_MUZZLEFLASH;
+}
+int CZCS_ViewmodelEvents(void) {
+ if(!switching)return 1;
+ if(host.realtime<switchingUntil && switchingModel==clgame.viewent.curstate.modelindex)return 0;
+ switching=0;return 1;
 }

@@ -108,3 +108,17 @@ probes.clear()
 invoke('SV_DirectConnect',*words('192.168.1.20'))
 assert any('Incompatible CZ3DS' in p[0] for p in probes),probes
 print('PASS: LAN IPv4 validation, source/map identity, bot/map bounds, nonce and address filtering, mismatch rejection and matching join')
+
+# Auto-join is opt-in and remains behind nonce/identity/open-host preflight.
+call('CZLAN_Scan');call('CZLAN_Tick');nonce=get(sym['nonce'])
+call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 1'))
+invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
+commands.clear();call('CZLAN_Tick');assert not commands
+hook('CZCS_AutoJoin',lambda:1)
+call('CZLAN_Tick');call('CZLAN_Tick');nonce=get(sym['nonce'])
+assert not commands
+call('Cmd_TokenizeString',text(f'cz_offer {nonce} {identity} de_dust2 1'))
+invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
+assert commands.pop().endswith('connect 192.168.1.10:27015\n')
+call('CZLAN_Cancel');commands.clear();call('CZLAN_Tick');assert not commands
+print('PASS: auto-join disabled by default, explicit opt-in rechecks host, never joins outside browsing')

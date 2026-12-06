@@ -54,6 +54,7 @@ try{
    $lines+=('alias cz_mapcheck_play "cz_settle;jointeam '+$JoinTeam+';cz_settle;joinclass 1;cz_settle;cmd cz_start;cmd cz_joining;cmd cz_ready;echo CZ_JOIN_READY;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;+attack;cz_settle;cz_settle;-attack;echo CZ_JOIN_PLAYED"')
    $lines+='cz_lan_join 127.0.0.1'
   }
+  [IO.File]::WriteAllText((Join-Path $sd 'runtime/cstrike/cz-test-mode.flag'),'')
   [IO.File]::WriteAllLines((Join-Path $sd 'runtime/cstrike/userconfig.d/mapcheck.cfg'),$lines)
   $processes[$role]=Start-Process -FilePath "$dir/azahar.exe" -WorkingDirectory $dir -ArgumentList ('"'+$binary+'"') -WindowStyle Hidden -PassThru
   [pscustomobject]@{pid=$processes[$role].Id;executable=$binary}|ConvertTo-Json|Set-Content (Join-Path $root "$role-process.json")
@@ -95,4 +96,4 @@ try{
  Wait-For {(Phase host) -match 'phase=process_exit failed=0'} 'clean host exit'
  [ordered]@{status='lobby_match_pass';map=$Map;teamSize=$TeamSize;joinTeam=$JoinTeam;mismatchRejected=$true;difficulty=$Difficulty;sha256=(Get-FileHash $binary).Hash.ToLowerInvariant();hostLog=$logs.host.Name;joinLog=$logs.join.Name;soloStartBlocked=$true;clientHostCommandsBlocked=$true;unreadyStartBlocked=$true;closedJoinBlocked=$true;everyoneReadyStarted=$true;remoteFired=$true;hostExitNotice=$true;hostCleanExit=$true}|ConvertTo-Json|Set-Content $reportPath
  Write-Output 'PASS: real UDP ready/unready/start authority, closed joining, match combat and host-ended notice'
-}finally{foreach($p in $processes.Values){if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}}
+}finally{foreach($role in @('host','join')){Remove-Item -LiteralPath (Join-Path $root "$role/user/sdmc/3ds/cz3ds/runtime/cstrike/cz-test-mode.flag") -ErrorAction SilentlyContinue};foreach($p in $processes.Values){if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}}

@@ -5,6 +5,7 @@
 #include "cz_lan.h"
 #include "cz_lan_build.h"
 #include "cz_touch_ui.h"
+#include "cz_controls.h"
 #include "cz3ds_diag.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,9 +107,10 @@ void CZLAN_Tick(void)
             if(host.realtime-peers[i].seen>9) {memmove(&peers[i],&peers[i+1],(--peerCount-i)*sizeof(Peer));CZUI_Refresh();}
             else ++i;
         }
+        if(CZCS_AutoJoin())for(int i=0;i<peerCount;++i)if(CZLAN_PeerCompatible(i) && CZLAN_PeerOpen(i)){CZLAN_Join(i);return;}
         if(host.realtime<nextSend)return;
         nextSend=host.realtime+3; ++retries;
-        if(!peerCount && retries>1)Status("No games yet. Searching...");
+        if(!peerCount && retries>1)Status("No games found. Searching...");
         nonce++;
         netadr_t broadcast={0};broadcast.type=NA_BROADCAST;broadcast.port=BF_BigShort(27015);SendProbe(broadcast);
         return;

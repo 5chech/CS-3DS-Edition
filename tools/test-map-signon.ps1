@@ -31,6 +31,9 @@ $prior = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllBytes($cfg) }
 $binary = (Resolve-Path -LiteralPath $Executable).Path
 $reportPath = [IO.Path]::GetFullPath($Report)
 if ((Test-Path -LiteralPath $reportPath) -or !$reportPath.StartsWith($buildRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Choose a fresh report inside build.' }
+$testFlag=Join-Path $sd 'runtime/cstrike/cz-test-mode.flag'
+$createdTestFlag=!(Test-Path $testFlag)
+if($createdTestFlag){[IO.File]::WriteAllText($testFlag,'')}
 $mixerFlag = Join-Path $sd 'runtime/cstrike/cz-mapcheck-mixer.flag'
 $createdFlag = $ExerciseMatch -and !(Test-Path -LiteralPath $mixerFlag)
 $hash = (Get-FileHash -LiteralPath $binary).Hash.ToLowerInvariant()
@@ -129,6 +132,7 @@ try {
         Write-Output "$map $status ($($entry.seconds)s)"
     }
 } finally {
+    if($createdTestFlag){Remove-Item -LiteralPath $testFlag -ErrorAction SilentlyContinue}
     if ($createdFlag -and (Test-Path -LiteralPath $mixerFlag)) { Remove-Item -LiteralPath $mixerFlag }
     if ($null -ne $prior) { [IO.File]::WriteAllBytes($cfg,[byte[]]$prior) }
     elseif (Test-Path -LiteralPath $cfg) { Remove-Item -LiteralPath $cfg }
