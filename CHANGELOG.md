@@ -2,6 +2,14 @@
 
 Only selected beta milestones are listed. The Git history retains source changes between them.
 
+## 0.26.0-beta — 13 December 2026
+
+- Redesigned the touch menus, map selection and match setup.
+- Added controller navigation and map previews.
+- Improved memory handling and map transitions.
+- Added brightness controls and diagnostic reports.
+- Improved spectator controls, team changes, bots and local Wi-Fi.
+- Reduced startup loading time and refined the loading screen.
 ## 0.23.0-beta — 6 December 2026
 
 - Improved host discovery retention and protected remote map loading from client timeouts.

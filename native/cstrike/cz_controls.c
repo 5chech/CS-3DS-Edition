@@ -26,7 +26,7 @@ static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
     {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},
     {"Up", "cz_key_up", 2, 8}, {"Down", "cz_key_down", 4, 9}
 };
-static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin;
+static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin, *reports;
 static int switchingModel, switching;
 static double switchingUntil;
 
@@ -42,6 +42,7 @@ void CZCS_RegisterSettings(void)
     radarSize = Cvar_Get("cz_radar_size", "0.500", CVAR_ARCHIVE, "Handheld radar size");
     showFPS = Cvar_Get("cz_show_fps", "1", CVAR_ARCHIVE, "Handheld FPS overlay");
     autoJoin = Cvar_Get("cz_auto_join", "0", CVAR_ARCHIVE, "Auto-join compatible hosts while browsing Wi-Fi games");
+    reports = Cvar_Get("cz_reports", "1", CVAR_ARCHIVE, "Enable the handheld report shortcut");
     for (int i = 0; i < CZCS_BUTTON_COUNT; ++i) {
         buttons[i].setting = Cvar_Get(buttons[i].variable, va("%d", buttons[i].standard),
             CVAR_ARCHIVE, "Action in the custom handheld profile");
@@ -107,6 +108,9 @@ void CZCS_ApplyDefaults(void)
         Cvar_SetFloat("hud_scale", CZCS_HUDSize());
         Cvar_SetFloat("cl_showfps", CZCS_ShowFPS());
     }
+    // Xash's inherited default is the flat fast-sky path. Draw the map's
+    // six supplied sky images on 3DS instead of the solid grey fallback.
+    Cvar_SetFloat("r_fastsky", 0);
     CZDiag_Log("phase=cs_controls_ready t1=%s t2=%s t3=%s t4=%s",
         Key_GetBinding(K_AUX17), Key_GetBinding(K_AUX18),
         Key_GetBinding(K_AUX19), Key_GetBinding(K_AUX20));
@@ -114,6 +118,8 @@ void CZCS_ApplyDefaults(void)
 
 int CZCS_AutoJoin(void) { return autoJoin && autoJoin->integer!=0; }
 void CZCS_ToggleAutoJoin(void) { Cvar_SetFloat("cz_auto_join",!CZCS_AutoJoin()); }
+int CZCS_ReportsEnabled(void) { return !reports || reports->integer!=0; }
+void CZCS_ToggleReports(void) { Cvar_SetFloat("cz_reports",!CZCS_ReportsEnabled()); }
 void CZCS_WeaponSwitch(void) {
  switchingModel=clgame.viewent.curstate.modelindex;switching=1;switchingUntil=host.realtime+0.75;
  clgame.viewent.curstate.effects &= ~EF_MUZZLEFLASH;

@@ -96,29 +96,40 @@ frame(new_up=1<<20,mode=2,coords=(40,20))
 assert events==[]
 print("PASS: menu arrows, cancel/confirm, key release after state changes and removed top-row team touch buttons")
 
-# Exercise the actual contextual keyboard toggle through ctr_IN_Frame.
-def keyboard_on(): return cpu.mem_read(symbols["keyboard_enabled"],1) != b"\0"
-assert not keyboard_on()
+# An active match owns the bottom screen even when the top input destination changes.
+def gameplay_on(): return int.from_bytes(cpu.mem_read(symbols["gameplay"],4),"little")==1
 events.clear()
-frame(1<<20,mode=2,coords=(250,225))
-frame(new_up=1<<20,mode=2,coords=(250,225))
-assert keyboard_on() and not events
-frame(1<<20,mode=2,coords=(160,225))
-frame(new_up=1<<20,mode=2,coords=(160,225))
-assert keyboard_on() and not events
-frame(1<<20,mode=1,coords=(40,20))
-frame(new_up=1<<20,mode=1,coords=(40,20))
-assert keyboard_on() and not events
-frame(1<<20,mode=1,coords=(250,225))
-frame(new_up=1<<20,mode=1,coords=(250,225))
-assert not keyboard_on() and not events
-frame(1<<20,mode=1,coords=(160,225))
-frame(new_up=1<<20,mode=1,coords=(160,225))
-assert keyboard_on()
-frame(1<<20,mode=1,coords=(250,225))
-frame(new_up=1<<20,mode=1,coords=(250,225))
+frame(1<<3,mode=1)
+frame(new_up=1<<3,mode=2)
+assert gameplay_on() and not events
+frame(1<<2,mode=1)
+frame(new_up=1<<2,mode=0)
+assert gameplay_on() and events==[(126,1),(126,0)], events
+events.clear()
+frame(1<<20,mode=0,coords=(150,80))
+frame(new_up=1<<20,mode=0,coords=(150,80))
+assert gameplay_on() and not events
+print("PASS: Start is suppressed in a match, Select reaches the console, and active matches keep their dock")
+
+# Exercise the contextual keyboard toggle through the actual input function.
+def keyboard_on(): return cpu.mem_read(symbols["keyboard_enabled"],1) != bytes(1)
+def tap(x,y,mode=1):
+    frame(1<<20,mode=mode,coords=(x,y))
+    frame(new_up=1<<20,mode=mode,coords=(x,y))
 assert not keyboard_on()
-print("PASS: real keyboard open/hide touch paths and inactive team buttons while typing")
+tap(155,225,mode=2)
+assert keyboard_on() and not events
+tap(160,225)
+assert keyboard_on() and not events
+tap(250,225)
+assert not keyboard_on()
+cpu.mem_write(state,struct.pack("<I",1))
+tap(264,16,mode=2)
+assert keyboard_on()
+tap(264,16,mode=2)
+assert not keyboard_on()
+cpu.mem_write(state,struct.pack("<I",4))
+print("PASS: keyboard open/hide through the in-match dock and front header")
 
 # Ordinary game buttons leave blanking latched; Buy is an intentional wake.
 hook("gspLcdInit",lambda:0);hook("gspLcdExit",lambda:0)

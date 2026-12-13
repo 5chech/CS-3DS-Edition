@@ -24,6 +24,9 @@ addresses = re.findall(r"\$\d+ = (0x[0-9a-f]+)", subprocess.check_output(args, t
 pool_field, pixels_field, palette_field = [int(v, 16) for v in addresses]
 
 cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+from unicorn.arm_const import UC_ARM_REG_C1_C0_2, UC_ARM_REG_FPEXC
+cpu.reg_write(UC_ARM_REG_C1_C0_2, 0xf00000)
+cpu.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
 binary = elf.read_bytes()
 phoff = struct.unpack_from("<I", binary, 28)[0]
 phsize, count = struct.unpack_from("<HH", binary, 42)
@@ -77,7 +80,7 @@ def reserve(size):
     assert 1048576 < size < 1048704
     return linear if allow_slot else 0
 hook("malloc", malloc)
-hook("free", live.remove)
+hook("free", lambda address: live.remove(address) if address else None)
 hook("linearAlloc", reserve)
 hook("linearFree", linear_releases.append)
 hook("CZDiag_Log", lambda _: None)

@@ -1,5 +1,7 @@
 #ifndef CZ_CONTROLS_H
 #define CZ_CONTROLS_H
+int CZCS_ReportsEnabled(void);
+void CZCS_ToggleReports(void);
 void CZCS_AdjustHUD(int steps);
 void CZCS_ApplyDefaults(void);
 #define CZCS_BUTTON_COUNT 10

@@ -9,20 +9,29 @@ param(
     [ValidateSet(1,3,5)][int]$BotCount = 1,
     [ValidateRange(0,3)][int]$BotDifficulty = 0,
     [string]$ThenMap,
+    [string[]]$FollowMaps = @(),
     [switch]$RecreateServer,
+    [switch]$FastOffline,
     [int]$TimeoutSeconds = 900
 )
 $ErrorActionPreference = 'Stop'
+if ($ThenMap -and $FollowMaps.Count) { throw 'Use ThenMap or FollowMaps, not both.' }
+if ($ThenMap) { $FollowMaps = @($ThenMap) }
+if ($FollowMaps.Count -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or @($FollowMaps | Where-Object { $_ -notmatch '^[a-z0-9_]+$' }).Count)) {
+    throw 'A map sequence needs one starting map, match mode and valid map names.'
+}
 if ($ThenMap -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or $ThenMap -notmatch '^[a-z0-9_]+$')) {
     throw 'A two-map session needs one starting map, -ExerciseMatch, and a valid second map.'
 }
-if ($ExerciseBot -and (!$ExerciseMatch -or $ThenMap -or $Maps.Count -lt 1)) { throw 'Bot checks require match mode without a map transition.' }
-if ($RecreateServer -and !$ThenMap) { throw "RecreateServer requires ThenMap." }
+if ($ExerciseBot -and (!$ExerciseMatch -or $Maps.Count -lt 1)) { throw 'Bot checks require match mode.' }
+if ($RecreateServer -and !$FollowMaps.Count) { throw "RecreateServer requires a map sequence." }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = (Resolve-Path (Join-Path $project 'build')).Path + '\'
 $emu = (Resolve-Path -LiteralPath $EmulatorDirectory).Path
 if (!$emu.StartsWith($buildRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Use a disposable portable emulator inside build.' }
 & (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $emu
+$timingConfig=Join-Path $emu 'user/config/qt-config.ini'
+$priorTiming=[IO.File]::ReadAllBytes($timingConfig)
 $sd = Join-Path $emu 'user/sdmc/3ds/cz3ds'
 $cfgDir = Join-Path $sd 'runtime/cstrike/userconfig.d'
 if (!(Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/pak0.pak'))) { throw 'Private emulator game data missing.' }
@@ -40,20 +49,33 @@ $createdFlag = $ExerciseMatch -and !(Test-Path -LiteralPath $mixerFlag)
 $hash = (Get-FileHash -LiteralPath $binary).Hash.ToLowerInvariant()
 $failedMaps = @()
 try {
+    # Faster allocator/lifetime coverage only. Never use this mode to measure
+    # frame rate, input latency, or network compatibility. Restore 100% afterward.
+    if ($FastOffline) {
+        $timing=[IO.File]::ReadAllText($timingConfig)
+        $timing=[regex]::Replace($timing,'(?m)^frame_limit=.*$','frame_limit=0')
+        [IO.File]::WriteAllText($timingConfig,$timing)
+    }
     if ($createdFlag) { [IO.File]::WriteAllText($mixerFlag,'') }
     foreach ($map in $Maps) {
         if ($map -notmatch '^[a-z0-9_]+$') { throw 'Invalid map name.' }
-        $scriptLines = @('wait','wait')
+        $scriptLines = @('wait','wait','set cz_lan_match 0')
         if ($TraceSpawns) { $scriptLines += 'set cz_trace_spawns 1' }
         if ($ExerciseMatch) {
             $scriptLines += 'set cz_test_match 1'
             $scriptLines += 'alias cz_pause "wait;wait;wait;wait;wait"'
             $scriptLines += 'alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"'
             $scriptLines += 'alias cz_finish "echo CZMAP_MATCH_END;quit"'
-            if ($ThenMap) {
+            if ($FollowMaps.Count) {
                 $scriptLines += 'alias cz_last "echo CZMAP_MATCH_END;quit"'
-                $change = if ($RecreateServer) { 'endgame;menu_connectionprogress localserver;wait;wait;wait;maxplayers 2;latch;map ' } else { 'map ' }
-                $scriptLines += ('alias cz_finish "echo CZMAP_STAGE1;alias cz_finish cz_last;set cz_test_match 1;' + $change + $ThenMap + '"')
+                $players = if ($ExerciseBot) { $BotCount+1 } else { 2 }
+                $change = if ($RecreateServer) { "endgame;menu_connectionprogress localserver;wait;wait;wait;maxplayers $players;latch;map " } else { 'map ' }
+                $botSetup = if ($ExerciseBot) { 'set cz_bot_match 1;' } else { '' }
+                for ($step=0; $step -lt $FollowMaps.Count; $step++) {
+                    $next = if ($step+1 -eq $FollowMaps.Count) { 'cz_last' } else { "cz_stage$($step+1)" }
+                    $scriptLines += ('alias cz_stage'+$step+' "echo CZMAP_STAGE'+$step+';alias cz_finish '+$next+';set cz_test_match 1;'+$botSetup+$change+$FollowMaps[$step]+'"')
+                }
+                $scriptLines += 'alias cz_finish cz_stage0'
             }
             $scriptLines += 'alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;cz_settle;cz_settle;cz_settle;+attack;cz_pause;-attack;cz_settle;cz_finish"'
         }
@@ -63,6 +85,7 @@ try {
             $scriptLines += 'alias cz_patrol "cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle"'
             $botMatch = 'alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;+attack;cz_pause;-attack;+forward;cz_patrol;-forward;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_finish"'
             $scriptLines += $botMatch
+
         }
         $scriptLines += "map $map"
         [IO.File]::WriteAllLines($cfg,$scriptLines)
@@ -76,7 +99,7 @@ try {
         $fired = $false
         $botFired = $false
         try {
-            $targetMap = if ($ThenMap) { $ThenMap } else { $map }
+            $targetMap = if ($FollowMaps.Count) { $FollowMaps[-1] } else { $map }
             while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
                 Start-Sleep -Milliseconds 500
                 if (!$log) { $log = Get-ChildItem -LiteralPath $sd -Filter 'engine-*-console.log' | Where-Object { $_.Name -notin $priorLogs } | Select-Object -First 1 }
@@ -99,14 +122,17 @@ try {
                         $botFired = $phases -match 'phase=bot_attack'
                         $audio = $phases -match 'phase=audio_(test_mixer|init result=0x00000000)'
                         $fired = $sessions.Count -gt 0 -and @($sessions | Where-Object { $_ -notmatch 'phase=weapon_timing event=events/[^ ]+' }).Count -eq 0
-                        if ($audio -and $sessions.Count -eq $(if ($ThenMap) { 2 } else { 1 }) -and
+                        if ($audio -and $sessions.Count -eq (1+$FollowMaps.Count) -and
                             @($sessions | Where-Object { $_ -notmatch 'phase=active_weapon .*clip=[1-9]' -or $_ -notmatch 'phase=class_begin slot=1 team=2' }).Count -eq 0) {
                             $status = 'armed'
                             if ($ExerciseBot) {
                                 $status = 'bot_incomplete'
-                                if ($phases -match 'phase=bot_navigation areas=[1-9]' -and
-                                    $phases -match 'phase=bot_joined team=1' -and
-                                    $phases -match 'phase=bot_move') { $status = 'bot_moving' }
+                                if (@($sessions | Where-Object {
+                                    $_ -notmatch 'phase=bot_navigation areas=[1-9]' -or
+                                    $_ -notmatch 'phase=bot_joined team=1' -or
+                                    $_ -notmatch 'phase=bot_move'
+                                }).Count -eq 0) { $status = 'bot_moving' }
+
                             }
                         }
                         break
@@ -126,13 +152,14 @@ try {
                 Copy-Item -LiteralPath $emuLog -Destination ($reportPath + '.' + $map + '.emulator.log')
             }
         }
-        $entry = [ordered]@{map=$map;then=$ThenMap;recreate=[bool]$RecreateServer;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;botAttack=$botFired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
+        $entry = [ordered]@{map=$map;then=$FollowMaps;recreate=[bool]$RecreateServer;fastOffline=[bool]$FastOffline;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;botAttack=$botFired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
         $entry | ConvertTo-Json -Compress | Add-Content -LiteralPath $reportPath
         $expected = if ($ExerciseBot) { 'bot_moving' } elseif ($ExerciseMatch) { 'armed' } else { 'signon' }
         if ($status -ne $expected) { $failedMaps += "$map ($status)" }
         Write-Output "$map $status ($($entry.seconds)s)"
     }
 } finally {
+    if($FastOffline){[IO.File]::WriteAllBytes($timingConfig,$priorTiming)}
     if($createdTestFlag){Remove-Item -LiteralPath $testFlag -ErrorAction SilentlyContinue}
     if ($createdFlag -and (Test-Path -LiteralPath $mixerFlag)) { Remove-Item -LiteralPath $mixerFlag }
     if ($null -ne $prior) { [IO.File]::WriteAllBytes($cfg,[byte[]]$prior) }

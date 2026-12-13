@@ -20,11 +20,15 @@ void CZUI_SetMenu(int slots, const char *text, int isBuy);
 void CZUI_ClearMenu(void);
 int CZUI_HasMenu(void);
 int CZUI_Dirty(void);
+int CZUI_ReportChord(unsigned down, unsigned held);
+int CZUI_ReportActive(void);
 int CZUI_Wake(void);
 void CZUI_Draw(uint16_t *pixels, int keyboard);
 void CZUI_Present(int keyboard, int shift);
 void CZUI_Intermission(int active);
 void CZCS_WeaponSwitch(void);
+unsigned CZUI_FrontKeys(unsigned down);
+int CZUI_TakeKeyboardToggle(void);
 int CZUI_PanelTouch(int x, int y);
 void CZUI_Touch(int x, int y);
 #ifdef __cplusplus

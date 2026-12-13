@@ -1,10 +1,10 @@
 #include "precompiled.h"
 #include "cz_lobby.h"
 #include <string.h>
-static bool enabled, started, joining=true;
+static bool enabled, started, joining=true, recovering;
 static bool ready[33], ownedFreeze[33];
 static int lastTeam[33], message;
-static float nextUpdate, balanceUntil;
+static float nextUpdate, balanceUntil, nextRecovery;
 static unsigned sampled[33];
 static float firstSample[33];
 static CBasePlayer *Player(int index) {
@@ -24,7 +24,8 @@ static void Counts(int &eligible,int &countReady,int &potential) {
  }
 }
 void CZLobby_Reset() {
- enabled=CVAR_GET_FLOAT("cz_lan_match")==1; started=!enabled; joining=true; nextUpdate=balanceUntil=0;
+ enabled=CVAR_GET_FLOAT("cz_lan_match")==1; started=!enabled; joining=true; nextUpdate=balanceUntil=nextRecovery=0;
+ recovering=false;
  memset(sampled,0,sizeof(sampled));
  memset(ready,0,sizeof(ready));memset(ownedFreeze,0,sizeof(ownedFreeze));memset(lastTeam,-1,sizeof(lastTeam));
  message=REG_USER_MSG("CZLobby",11);
@@ -36,7 +37,9 @@ void CZLobby_Disconnect(int i) { if(i>0 && i<33 && (ready[i] || ownedFreeze[i] |
 void CZLobby_Player(CBasePlayer *p) {
  if(!p || (p->pev->flags&FL_DORMANT))return;
  int i=p->entindex();if(i<1 || i>32)return;
- bool freeze=CZLobby_Waiting() || (p->IsBot() && CVAR_GET_FLOAT("cz_neutral_bots")!=0);
+ // Spectators may explore a hosted map while players choose teams and ready up.
+ bool freeze=(CZLobby_Waiting() && p->m_iTeam!=SPECTATOR) ||
+  (p->IsBot() && CVAR_GET_FLOAT("cz_neutral_bots")!=0);
  if(freeze) {
   if(!(p->pev->flags & FL_FROZEN)){p->pev->flags|=FL_FROZEN;ownedFreeze[i]=true;}
   p->pev->button=0;p->pev->velocity=Vector(0,0,0);p->m_bCanShoot=false;p->m_flNextAttack=1.0f;
@@ -71,11 +74,33 @@ bool CZLobby_Command(CBasePlayer *p,const char *cmd) {
  nextUpdate=0; return true;
 }
 bool CZLobby_Think() {
+ int ct=0,t=0,joinedCT=0,joinedT=0,playingHumans=0;
  for(int i=1;i<=gpGlobals->maxClients;++i) {
   CBasePlayer *p=Player(i);
   if(!p){CZLobby_Disconnect(i);continue;}
   if(!p->IsBot() && (lastTeam[i]!=(int)p->m_iTeam || !Eligible(p))) {ready[i]=false;lastTeam[i]=p->m_iTeam;}
   CZLobby_Player(p);
+  if(p->m_iTeam==CT)++ct;
+  if(p->m_iTeam==TERRORIST)++t;
+  if(p->m_iJoiningState==JOINED && p->m_iTeam==CT)++joinedCT;
+  if(p->m_iJoiningState==JOINED && p->m_iTeam==TERRORIST)++joinedT;
+  if(Eligible(p))++playingHumans;
+ }
+ // A team change can empty one side, so there may never be another normal
+ // round end to trigger the refill. Let the stock Game_Commencing path restart
+ // without awarding either side a win when a replacement finishes joining.
+ if(!CZLobby_Waiting() && CVAR_GET_FLOAT("cz_fill_bots") && playingHumans &&
+    (!ct || !t || recovering) && gpGlobals->time>=nextRecovery) {
+  nextRecovery=gpGlobals->time+1.0f;
+  if(!recovering)
+   CZDiag_Log("phase=empty_team_recovery ct=%d t=%d",ct,t);
+  recovering=true;
+  balanceUntil=gpGlobals->time+4.0f;
+  g_pGameRules->CheckWinConditions();
+  if(joinedCT && joinedT) {
+   recovering=false;
+   CZDiag_Log("phase=empty_team_restored ct=%d t=%d",ct,t);
+  }
  }
  if(enabled && gpGlobals->time>=nextUpdate) {
   nextUpdate=gpGlobals->time+0.5f;
@@ -100,8 +125,8 @@ bool CZLobby_Think() {
 extern "C" int CZLAN_BotSlotAvailable(void);
 // Quotas include humans; refill only in the lobby or round-restart window.
 bool CZLobby_BalanceBots() {
- if(!enabled)return false;
- if(!CVAR_GET_FLOAT("cz_fill_bots"))return true;
+ // The configured team size includes humans in offline matches as well.
+ if(!CVAR_GET_FLOAT("cz_fill_bots"))return enabled;
  if(!CZLobby_Waiting() && gpGlobals->time>=balanceUntil)return true;
  int ct=0,t=0,humans=0,bots=0;
  for(int i=1;i<=gpGlobals->maxClients;++i) {
@@ -127,7 +152,7 @@ bool CZLobby_BalanceBots() {
 }
 
 void CZLobby_Round() {
- if(!enabled)return;
+ if(!CVAR_GET_FLOAT("cz_fill_bots"))return;
  balanceUntil=gpGlobals->time+4.0f;
  // Refill before the ordinary RestartRound respawn pass, even with freezetime 0.
  // Bounded retries allow slots still in normal zombie cleanup to become reusable.

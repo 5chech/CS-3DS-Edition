@@ -140,69 +140,174 @@ save("bottom-loading.png")
 assert call("CZUI_PanelTouch",160,225)==1 and not commands
 call("CZUI_SetContext",0)
 hook("FS_FileExists",lambda:1)
-for _ in range(5): call("CZUI_PanelTouch",280,110)
-for _ in range(5): call("CZUI_PanelTouch",280,145)
-call("CZUI_PanelTouch",160,185)
+# Exercise front menu focus and touch paths with the same tiles shipped on SD.
+art = Path("build/cz-menu-art.bin")
+if art.exists():
+    data = art.read_bytes()
+    bank_size = 25*(32+120*78*2)
+    assert len(data) == 162872 + 2*bank_size and data[:8] == b"CZMENU04"
+    addr = alloc(162872-8)
+    cpu.mem_write(addr, data[8:162872])
+    put(symbols["frontArtwork"], addr)
+    map_tile = alloc(bank_size)
+    put(symbols["mapArtwork"], map_tile)
+    pos = [0]
+    reads = []
+    def open_art():
+        assert string(r(0)).endswith("/cz-menu-art.bin")
+        pos[0] = 0
+        return 1
+    def read_art():
+        size = r(1)*r(2)
+        payload = data[pos[0]:pos[0]+size]
+        if len(payload) != size:
+            return 0
+        reads.append((pos[0],size))
+        cpu.mem_write(r(0),payload)
+        pos[0] += size
+        return r(2)
+    def seek_art():
+        assert r(2) == 1
+        pos[0] += r(1)
+        return 0
+    hook("fopen",open_art)
+    hook("fread",read_art)
+    hook("fseek",seek_art)
+    hook("fclose",lambda:0)
+else:
+    put(symbols["mapArtTried"],2)
+put(symbols["frontArtTried"], 1)
+draw(); save("bottom-menu.png")
+a, b, right, down, up = 1, 2, 16, 128, 64
+focus=lambda: get(symbols["frontFocus"])
+visible=lambda: get(symbols["frontFocusVisible"])
+assert not visible()
+assert call("CZUI_FrontKeys",down)==down and visible() and focus()==1
+assert call("CZUI_FrontKeys",right)==right and focus()==2
+assert call("CZUI_FrontKeys",right)==right and focus()==3
+assert call("CZUI_FrontKeys",down)==down and focus()==0
+assert call("CZUI_FrontKeys",down)==down and focus()==2
+assert call("CZUI_FrontKeys",up)==up and focus()==0
+assert call("CZUI_PanelTouch",110,232)==0 and not visible()
+assert call("CZUI_FrontKeys", a) == a
+draw(); save("bottom-game-type.png")
+assert call("CZUI_FrontKeys", a) == a
+draw(); save("bottom-map-grid.png")
+if art.exists():
+    assert (162872+bank_size,bank_size) in reads
+assert call("CZUI_PanelTouch", 210, 16) == 1
+draw(); save("bottom-map-grid-page2.png")
+assert call("CZUI_PanelTouch", 186, 16) == 1
+assert call("CZUI_FrontKeys", a) == a
+draw(); save("bottom-match-setup.png")
+if art.exists():
+    assert (162872,bank_size) in reads
+
+def configure_match(level_x, team_x):
+    assert call("CZUI_PanelTouch", level_x,134) == 1
+    assert call("CZUI_PanelTouch", team_x,171) == 1
+    assert call("CZUI_PanelTouch",160,209) == 1
+
+def open_setup():
+    assert call("CZUI_PanelTouch",160,85) == 1
+    assert call("CZUI_PanelTouch",60,90) == 1
+    assert call("CZUI_PanelTouch",60,63) == 1
+
+# Repeated edits must replace the selection rather than form a back loop.
+for _ in range(6):
+    assert call("CZUI_PanelTouch",160,60)==1
+    assert call("CZUI_PanelTouch",150,90)==1
+    assert call("CZUI_PanelTouch",60,64)==1
+assert call("CZUI_FrontKeys", b) == b   # Match setup -> maps
+assert call("CZUI_FrontKeys", b) == b   # Maps -> categories
+assert call("CZUI_FrontKeys", b) == b   # Categories -> home
+assert get(symbols["page"]) == 0
+# Confirm only after a separate explicit selection.
+assert call("CZUI_PanelTouch",294,16)==1
+draw(); save("bottom-close-game.png")
+assert call("CZUI_FrontKeys",a)==a and not commands
+assert call("CZUI_PanelTouch",294,16)==1
+assert call("CZUI_PanelTouch",220,129)==1 and commands.pop()=="quit\n"
+assert call("CZUI_FrontKeys",b)==b and get(symbols["page"])==0
+open_setup()
+assert get(symbols["frontFocus"])==0
+assert call("CZUI_FrontKeys",a)==a and "map de_airstrip" in commands.pop()
+open_setup()
+configure_match(276,260)
 assert "maxplayers 6;set cz_lan_match 0;set cz_fill_bots 1;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
-# Gap between minus and plus must consume touch without changing either value.
-call("CZUI_PanelTouch",264,110)
-call("CZUI_PanelTouch",264,145)
-call("CZUI_PanelTouch",160,185)
-assert "maxplayers 6;set cz_lan_match 0;set cz_fill_bots 1;set cz_bot_count 5;set cz_bot_level 3;" in commands.pop()
-for _ in range(5): call("CZUI_PanelTouch",240,110)
-for _ in range(5): call("CZUI_PanelTouch",240,145)
-call("CZUI_PanelTouch",160,185)
+open_setup()
+configure_match(34,54)
 assert "maxplayers 2;set cz_lan_match 0;set cz_fill_bots 0;set cz_bot_count 1;set cz_bot_level 0;" in commands.pop()
-assert call("CZUI_PanelTouch",250,220)==0 and not backlight
-draw()
-save("bottom-menu.png")
+assert call("CZUI_PanelTouch",160,85)==1
+assert call("CZUI_PanelTouch",65,194)==1
+draw(); save("bottom-all-maps.png")
+assert call("CZUI_PanelTouch",234,16)==1
+assert get(symbols["frontOffset"])==24
+draw(); save("bottom-all-maps-page5.png")
+assert call("CZUI_FrontKeys",b)==b
+for i in range(6):
+    put(symbols["recentMaps"]+4*i,i)
+put(symbols["recentCount"],6)
+assert call("CZUI_PanelTouch",245,194)==1
+draw(); save("bottom-recent-maps.png")
+assert call("CZUI_PanelTouch",234,16)==0 and get(symbols["frontOffset"])==0
+assert call("CZUI_FrontKeys",b)==b
+assert call("CZUI_FrontKeys",b)==b
+assert call("CZUI_PanelTouch",264,16)==0 and call("CZUI_KeyboardHit",264,16,0)==1 and not backlight
 hook("NET_CZEnable",lambda:0)
-assert call("CZUI_PanelTouch",250,42)==1
-draw()
-save("bottom-wifi-unavailable.png")
-assert call("CZUI_PanelTouch",155,225)==1
+assert call("CZUI_PanelTouch",250,172)==1 and not visible()
+assert call("CZUI_FrontKeys",right)==right and visible() and focus()==1
+assert call("CZUI_FrontKeys",a)==a
+assert call("CZUI_FrontKeys",a)==a and string(symbols["joinAddress"])=="1"
+assert call("CZUI_PanelTouch",280,184)==1 and not visible()
+assert string(symbols["joinAddress"])==""
+assert call("CZUI_FrontKeys",b)==b
+draw(); save("bottom-wifi-unavailable.png")
+assert call("CZUI_PanelTouch",246,222)==1
 for key in "192.168.1.10":
     index="123456789.0<".index(key)
-    call("CZUI_PanelTouch",30+(index%3)*100,90+(index//3)*32)
-draw()
-save("bottom-host-ip.png")
-assert call("CZUI_PanelTouch",40,225)==1
+    call("CZUI_PanelTouch",30+(index%3)*100,107+(index//3)*26)
+draw(); save("bottom-host-ip.png")
+assert call("CZUI_PanelTouch",280,16)==1
+assert call("CZUI_PanelTouch",280,16)==1
+assert call("CZUI_PanelTouch",240,16)==1
 call("CZUI_PanelRelease")
-assert call("CZUI_PanelTouch",250,44)==1
-assert call("CZUI_PanelTouch",155,42)==1
-draw()
-save("bottom-host-setup.png")
-assert call("CZUI_PanelTouch",40,42)==1
-assert call("CZUI_PanelTouch",40,225)==1
-call("CZUI_PanelRelease")
-draw()
-save("bottom-settings.png")
+draw(); save("bottom-settings.png")
 assert call("CZUI_PanelTouch",200,39)==1
-draw()
-save("bottom-controls.png")
+draw(); save("bottom-controls.png")
 customProfile=1
-draw()
-save("bottom-custom-controls.png")
+draw(); save("bottom-custom-controls.png")
 customProfile=0
 assert call("CZUI_PanelTouch",250,225)==1
-draw()
 
-# Single-touch hidden gesture: long Options hold arms one Easy-minus action.
+# The single-touch debug gesture still works from front settings.
 args=[prefix+"gdb.exe","-nx","-batch",elf,"-ex","p/x (unsigned)&host.realtime"]
 realtime=int(re.search(r"\$1 = (0x[0-9a-f]+)",subprocess.check_output(args,text=True))[1],16)
-call("CZUI_PanelTouch",280,145) # Off -> Easy
 cpu.mem_write(realtime,struct.pack("<d",10))
-call("CZUI_PanelTouch",40,225)
+call("CZUI_PanelTouch",240,16)
 cpu.mem_write(realtime,struct.pack("<d",11))
 call("CZUI_PanelRelease")
-call("CZUI_PanelTouch",240,145)
+open_setup()
+call("CZUI_PanelTouch",90,134) # Easy
+call("CZUI_PanelTouch",34,134) # Off while armed -> Neutral
 draw();save("bottom-neutral.png")
-call("CZUI_PanelTouch",160,185)
+call("CZUI_PanelTouch",160,209)
 assert "set cz_neutral_bots 1;" in commands.pop()
-call("CZUI_PanelTouch",280,145) # Neutral -> Easy
-call("CZUI_PanelTouch",240,145) # ordinary minus -> Off
-call("CZUI_PanelTouch",160,185)
+open_setup()
+configure_match(34,54)
 assert "set cz_fill_bots 0;" in commands.pop()
+call("CZUI_PanelTouch",160,85)
+call("CZUI_PanelTouch",60,92)
+call("CZUI_PanelTouch",250,64)
+assert string(call("CZLAN_MapName",get(symbols["selectedMap"])))=="de_cbble"
+draw(); save("bottom-bots-unavailable.png")
+old_difficulty=get(symbols["difficulty"])
+assert call("CZUI_PanelTouch",214,134)==1 and get(symbols["difficulty"])==old_difficulty and focus()==0
+call("CZUI_FrontKeys",up)
+assert focus()!=2
+call("CZUI_FrontKeys",b)
+call("CZUI_FrontKeys",b)
+call("CZUI_FrontKeys",b)
 
 call("CZUI_SetMenu",1,text("1. Hidden"),0)
 assert call("CZUI_HasMenu")==0
@@ -340,15 +445,15 @@ auto_join=[0]
 hook("CZCS_AutoJoin",lambda:auto_join[0])
 hook("CZCS_ToggleAutoJoin",lambda:auto_join.__setitem__(0,1-auto_join[0]))
 call("CZUI_SetContext",0)
-call("CZUI_PanelTouch",40,225);call("CZUI_PanelRelease")
+call("CZUI_PanelTouch",240,16);call("CZUI_PanelRelease")
 call("CZUI_PanelTouch",255,40);draw();save("bottom-network.png")
 call("CZUI_PanelTouch",100,80)
 assert auto_join[0]==1
 draw();save("bottom-network-enabled.png")
 call("CZUI_PanelTouch",260,225)
 # Do not execute network sockets while drawing a disconnected browser.
-call("CZUI_PanelTouch",250,42);draw();save("bottom-search.png")
-call("CZUI_PanelTouch",250,44)
+call("CZUI_PanelTouch",250,172);draw();save("bottom-search.png")
+call("CZUI_PanelTouch",280,16)
 call("CZUI_SetContext",1)
 call("CZUI_ClearMenu")
 for ready in [0,1]:

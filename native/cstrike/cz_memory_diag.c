@@ -4,15 +4,19 @@
 #include "cz3ds_diag.h"
 #include "cz_memory_diag.h"
 extern u32 __ctru_heap_size;
+extern char *fake_heap_start, *fake_heap_end;
 void CZMem_Snapshot(const char *event, const char *model, size_t requested)
 {
     struct mallinfo info=mallinfo();
     // mallinfo free chunks excludes heap space that newlib has not requested yet.
     // None of these counters establishes the largest contiguous allocation.
-    CZDiag_Log("phase=memory event=%s model=%s request=%lu heap_budget=%lu arena=%lu inuse=%lu free_chunks=%lu unclaimed_budget=%lu linear_free=%lu",
+    size_t usable=(size_t)(fake_heap_end-fake_heap_start);
+    CZDiag_Log("phase=memory event=%s model=%s request=%lu heap_budget=%lu arena=%lu inuse=%lu free_chunks=%lu unclaimed_budget=%lu linear_free=%lu usable_heap=%lu unclaimed_usable=%lu free_blocks=%lu top_free=%lu",
         event,model?model:"-",(unsigned long)requested,(unsigned long)__ctru_heap_size,
         (unsigned long)info.arena,(unsigned long)info.uordblks,(unsigned long)info.fordblks,
-        (unsigned long)(__ctru_heap_size>info.arena?__ctru_heap_size-info.arena:0),(unsigned long)linearSpaceFree());
+        (unsigned long)(__ctru_heap_size>info.arena?__ctru_heap_size-info.arena:0),(unsigned long)linearSpaceFree(),
+        (unsigned long)usable,(unsigned long)(usable>info.arena?usable-info.arena:0),
+        (unsigned long)info.ordblks,(unsigned long)info.keepcost);
 }
 void CZMem_GpuFailure(size_t bytes, const char *stage)
 {

@@ -15,10 +15,10 @@ export function configureLan(root) {
 
  const edit=(p,a,b)=>{const f=path.join(root,p);let s=fs.readFileSync(f,'utf8').replaceAll('\r\n','\n');if(s.includes(b))return;if(s.split(a).length!==2)throw Error('LAN patch context: '+p+' '+a.slice(0,60));fs.writeFileSync(f,s.replace(a,b));};
  const maps=lanMaps();
- const sources=['upstreams.json','tools/configure-cstrike.mjs','tools/configure-lan.mjs','tools/configure-lobby.mjs','tools/configure-polish.mjs','tools/configure-match.mjs','tools/lan-assets.mjs',...fs.readdirSync('native/cstrike').sort().map(f=>'native/cstrike/'+f)];
+ const sources=['upstreams.json','tools/configure-cstrike.mjs','tools/configure-lan.mjs','tools/configure-lobby.mjs','tools/configure-polish.mjs','tools/configure-match.mjs','tools/lan-assets.mjs',...fs.readdirSync('native/cstrike').sort().map(f=>'native/cstrike/'+f),...fs.readdirSync('native/third_party/qrcodegen').sort().map(f=>'native/third_party/qrcodegen/'+f)];
  const hash=createHash('sha256'); for(const f of sources)hash.update(f).update(fs.readFileSync(f));
  const dataDigest=createHash('sha256').update(JSON.stringify(maps)); for(const f of ['BotProfile.db','BotChatter.db'])dataDigest.update(fs.readFileSync('Half-Life/czero/'+f)); const dataHash=dataDigest.digest('hex').slice(0,12);
- const identity='cs-0023-'+hash.digest('hex').slice(0,12)+'-'+dataHash;
+ const identity='cs-0026-'+hash.digest('hex').slice(0,12)+'-'+dataHash;
  for(const f of ['cz_lan.c','cz_lan.h'])fs.copyFileSync('native/cstrike/'+f,path.join(root,'Xash3DS/engine/platform/ctr',f));
  fs.writeFileSync(path.join(root,'Xash3DS/engine/platform/ctr/cz_lan_build.h'),'#define CZ_LAN_ID '+JSON.stringify(identity)+'\nstatic const struct { const char *name; int nav; } czMaps[] = {\n'+maps.map(m=>' {'+JSON.stringify(m.name)+','+(m.nav?1:0)+'},').join('\n')+'\n};\n');
  fs.writeFileSync(path.join(root,'lan-compatibility.json'),JSON.stringify({identity,maps,historyFrames:32},null,2));
