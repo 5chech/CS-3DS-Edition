@@ -1,6 +1,6 @@
 /* Front menu. Drawing and input share the same card geometry. */
 enum { FRONT_PLAY, FRONT_HOST, FRONT_JOIN, FRONT_SETTINGS, FRONT_BACK,
-       FRONT_CATEGORY, FRONT_MAP, FRONT_NUMBER, FRONT_PICK,
+       FRONT_CATEGORY, FRONT_MAP, FRONT_RANDOM_MAP, FRONT_NUMBER, FRONT_PICK,
        FRONT_DIFFICULTY, FRONT_TEAM, FRONT_START, FRONT_KEYBOARD, FRONT_POWER, FRONT_CANCEL, FRONT_QUIT, FRONT_INFO,
        FRONT_REFRESH, FRONT_ADDRESS, FRONT_PEER, FRONT_DIGIT, FRONT_CONNECT };
 enum { GROUP_BOMB, GROUP_HOSTAGE, GROUP_VIP, GROUP_ALL, GROUP_RECENT };
@@ -136,12 +136,18 @@ static int FrontCards(FrontCard *cards)
     } else if (page == PAGE_MAPS) {
         int maps[CZLAN_MapCount()+1];
         int count = FrontMaps(maps);
-        for (int i = 0; i < MAPS_PER_PAGE && frontOffset+i < count; ++i) {
-            int map = maps[frontOffset+i];
-            CARD(12+100*(i%3),40+96*(i/3),96,88,FRONT_MAP,map,ART_FALLBACK,CZLAN_MapName(map));
+        int tiles = count + (count > 1);
+        for (int i = 0; i < MAPS_PER_PAGE && frontOffset+i < tiles; ++i) {
+            int slot = frontOffset+i;
+            if (slot == count) {
+                CARD(12+100*(i%3),40+96*(i/3),96,88,FRONT_RANDOM_MAP,0,-1,"Random map");
+            } else {
+                int map = maps[slot];
+                CARD(12+100*(i%3),40+96*(i/3),96,88,FRONT_MAP,map,ART_FALLBACK,CZLAN_MapName(map));
+            }
         }
-        int pages = (count+MAPS_PER_PAGE-1)/MAPS_PER_PAGE;
-        for (int i = 0; frontGroup != GROUP_RECENT && pages > 1 && i < pages; ++i)
+        int pages = (tiles+MAPS_PER_PAGE-1)/MAPS_PER_PAGE;
+        for (int i = 0; pages > 1 && i < pages; ++i)
             CARD(248-pages*24+i*24,4,21,24,FRONT_NUMBER,i,-1,NULL);
         CARD(252,4,56,24,FRONT_BACK,0,-1,"Back");
     } else if (page == PAGE_JOIN) {
@@ -376,6 +382,9 @@ static void DrawFront(uint16_t *p)
             int x = card->x+card->w-102;
             FitLabel(p,x,card->y+24,94,card->label,color);
             Label(p,x,card->y+40,94,"Change map",DIM);
+        } else if (card->action == FRONT_RANDOM_MAP) {
+            LargeLabel(p,card->x+card->w/2-TextWidth("?"),card->y+25,"?",color);
+            Label(p,card->x+(card->w-TextWidth(card->label))/2,card->y+card->h-15,card->w-10,card->label,color);
         } else if (card->action == FRONT_NUMBER) {
             char number[6];
             snprintf(number,sizeof(number),"%d",card->value+1);
@@ -454,6 +463,15 @@ static void ActivateFront(const FrontCard *card)
         frontOffset = 0;
         FrontPage(PAGE_MAPS);
         break;
+    case FRONT_RANDOM_MAP: {
+        int maps[CZLAN_MapCount()+1];
+        int count=FrontMaps(maps);
+        if (count<2) break;
+        selectedMap=maps[Com_RandomLong(0,count-1)];
+        editingMap=0;
+        FrontPage(PAGE_SETUP);
+        break;
+    }
     case FRONT_MAP:
         selectedMap = card->value;
         editingMap = 0;

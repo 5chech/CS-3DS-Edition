@@ -135,6 +135,22 @@ void CZCS_ApplyDefaults(void)
         Key_GetBinding(K_AUX19), Key_GetBinding(K_AUX20));
 }
 
+void CZCS_ResetSettings(void)
+{
+    static const char *const names[]={
+        "cz_move_sensitivity","cz_look_sensitivity","cz_wallpaper","cz_custom_controls",
+        "cz_hud_size","cz_radar_size","cz_show_fps","cz_auto_join","cz_reports",
+        "cz_auto_update_check","gamma"
+    };
+    for (unsigned i=0; i<sizeof(names)/sizeof(names[0]); ++i)
+        Cvar_Reset(names[i]);
+    for (unsigned i=0; i<CZCS_BUTTON_COUNT; ++i)
+        Cvar_Reset(buttons[i].variable);
+    Cvar_SetFloat("hud_scale",CZCS_HUDSize());
+    Cvar_SetFloat("cl_showfps",CZCS_ShowFPS());
+    Host_WriteConfig();
+}
+
 int CZCS_AutoJoin(void) { return autoJoin && autoJoin->integer!=0; }
 void CZCS_ToggleAutoJoin(void) { Cvar_SetFloat("cz_auto_join",!CZCS_AutoJoin()); }
 int CZCS_AutoUpdateCheck(void) { return !autoUpdateCheck || autoUpdateCheck->integer!=0; }

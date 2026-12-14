@@ -121,6 +121,18 @@ assert freed_samples == sample_buffers
 assert all(get(pointers[i] + cache) == 0 for i in range(2))
 assert call("S_RegisterSound", text("test/s1.wav")) == 1
 assert call("S_GetSfxByHandle", 1) == pointers[1]
+# Loose installs retain only a bounded set of shared samples between maps.
+wav_size, wav_size_offset = layout(["sizeof(wavdata_t)", "&((wavdata_t*)0)->size"])
+arm["hook"]("CZDiag_UsesLooseSteamData",lambda:1)
+shared = [call("S_GetSfxByHandle",call("S_RegisterSound",text(name)))
+          for name in ("weapons/test_a.wav","weapons/test_b.wav","ambience/test.wav")]
+decoded = [arm["alloc"](wav_size) for _ in shared]
+for ptr, wav, size in zip(shared,decoded,(512*1024,512*1024,32)):
+    put(wav+wav_size_offset,size)
+    put(ptr+cache,wav)
+call("S_ReleaseMapSamples")
+assert [get(ptr+cache) for ptr in shared] == [decoded[0],0,0]
+assert freed_samples[-2:] == decoded[1:]
 call("S_FreeSounds")
 assert call("S_GetSfxByHandle",0) == 0
 assert call("S_RegisterSound",text("test/new.wav")) == 0

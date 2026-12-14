@@ -29,7 +29,7 @@
 #define NOT_READY RGB8_to_565(237,102,88)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP, PAGE_UPDATE };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP, PAGE_UPDATE, PAGE_RESET_SETTINGS };
 static int page;
 static char notice[96];
 static int optionsDown;
@@ -38,6 +38,7 @@ static double optionsSince, debugUntil;
 static int dirty = 1;
 static int gameplay;
 static char loading[96];
+static int audioCacheProgress = -1;
 static int menuSlots;
 static int buyMenu;
 static int blanked;
@@ -123,6 +124,16 @@ static void FreeFrontArtwork(void);
 static void FreeWallpaper(void);
 static void UpdateCancel(int matchStarted);
 int CZUI_TopFrame(void);
+
+void CZUI_AudioCacheProgress(const char *message,unsigned percent)
+{
+    audioCacheProgress=message ? (int)percent : -1;
+    if (message) {
+        char label[64];
+        snprintf(label,sizeof(label),"%s  %u%%",message,percent);
+        CZUI_Loading(label);
+    }
+}
 
 void CZUI_Loading(const char *message)
 {
@@ -523,6 +534,13 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         Frame(p,12,204,296,24,PANEL,BRASS,BRASS);
         Rect(p,12,204,3,24,AMBER);
         FitLabel(p,27,212,264,loading,PAPER);
+        if (audioCacheProgress>=0) {
+            Label(p,12,151,296,"One-time setup on this 3DS.",PAPER);
+            Label(p,12,165,296,"Packing sounds for faster map loads.",DIM);
+            Label(p,12,179,296,"B  Skip for now",DIM);
+            Rect(p,12,196,296,4,BRASS);
+            Rect(p,12,196,296*audioCacheProgress/100,4,AMBER);
+        }
     }
 
     if ((!page || keyboard) && !loading[0]) {

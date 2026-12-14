@@ -2,6 +2,15 @@
 
 Only selected beta milestones are listed. The Git history retains source changes between them.
 
+## 0.29.0-beta — 14 December 2026
+
+- Reduced map loading times with faster game-file lookup and audio packing. Dust II and Inferno loaded around 19 seconds faster in testing.
+- Added support for loose Steam game files.
+- Added random map selection.
+- Added options to reset settings or restore game defaults.
+- Improved loading feedback and menu handling.
+
+
 
 ## 0.27.0-beta — 14 December 2026
 

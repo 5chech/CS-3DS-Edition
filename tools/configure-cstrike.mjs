@@ -22,7 +22,93 @@ console.log('Configured reviewed CS ABI corrections');
 
 edit('Xash3DS/engine/common/launcher.c','{"cz3ds","-log","-dev","2","+map","c1a0",NULL}','{"cz3ds","-game","cstrike","-noip","-log","-dev","2","+_vgui_menus","0","+deathmatch","1","+coop","0","+maxplayers","2","+menu_main",NULL}');
 edit('Xash3DS/engine/platform/ctr/cz_build_id.h','baseline-0002','cs-0026');
-edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','const char *required[]={"liblist.gam"','const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam"');
+// Steam supplies loose files. Keep packed installs and validate the base PAK when present.
+const startupDiag = 'Xash3DS/engine/platform/ctr/cz3ds_diag.c';
+const baselineRequired = 'const char *required[]={"liblist.gam","pak0.pak","extras.pak","halflife.wad","gfx.wad"};';
+const oldCsRequired = 'const char *required[]={"../cstrike/liblist.gam","../cstrike/pak0.pak","../cstrike/cz3ds.cfg","liblist.gam","pak0.pak","extras.pak","halflife.wad","gfx.wad"};';
+const steamRequired = `bool cstrikePacked=readable(CZ_RUNTIME_ROOT "/cstrike/pak0.pak");
+    bool valvePacked=readable(CZ_RUNTIME_ROOT "/valve/pak0.pak");
+    const char *required[]={"../cstrike/liblist.gam","liblist.gam","halflife.wad","gfx.wad",
+        cstrikePacked ? "../cstrike/pak0.pak" : "../cstrike/delta.lst",
+        cstrikePacked ? "../cstrike/liblist.gam" : "../cstrike/models/v_knife.mdl",
+        valvePacked ? "pak0.pak" : "models/player.mdl"};`;
+if (fs.readFileSync(path.join(root,startupDiag),'utf8').includes(oldCsRequired))
+    edit(startupDiag,oldCsRequired,steamRequired);
+else
+    edit(startupDiag,baselineRequired,steamRequired);
+edit(startupDiag,'    {\n        const char *pak=CZ_RUNTIME_ROOT "/valve/pak0.pak";',
+    '    if (valvePacked) {\n        const char *pak=CZ_RUNTIME_ROOT "/valve/pak0.pak";');
+edit(startupDiag,'static FILE *phase_log;', 'static bool looseSteamData;\nint CZDiag_UsesLooseSteamData(void) { return looseSteamData; }\nstatic FILE *phase_log;');
+edit(startupDiag,'    CZDiag_Log("phase=preflight_pass");',
+    '    looseSteamData=!cstrikePacked || !valvePacked;\n    CZDiag_Log("phase=preflight_pass loose_steam_data=%d",looseSteamData);');
+edit('Xash3DS/mainui_3ds/BaseMenu.cpp','void UI_Precache( void )\n{',
+    'extern "C" int CZDiag_UsesLooseSteamData(void);\n\nvoid UI_Precache( void )\n{\n\t// Steam installs may lack legacy artwork. Resolve it only when needed.\n\tif( CZDiag_UsesLooseSteamData() ) return;');
+
+// Filter absent loose files before asking the 3DS SD service to open them.
+const gameFilesystem = 'Xash3DS/engine/common/filesystem.c';
+fs.copyFileSync('native/cstrike/cz_loose_lookup.inc',path.join(root,'Xash3DS/engine/platform/ctr/cz_loose_lookup.inc'));
+edit(gameFilesystem,'void FS_ClearSearchPath( void )\n{',
+    '#include "platform/ctr/cz_loose_lookup.inc"\n\nvoid FS_ClearSearchPath( void )\n{\n\tCZLoose_Clear();');
+if (!fs.readFileSync(path.join(root,gameFilesystem),'utf8').includes('if( looseHandle )'))
+    edit(gameFilesystem,'Q_sprintf( netpath, "%s%s", search->filename, name );\n\t\t\tif( FS_SysFileExists',
+    'Q_sprintf( netpath, "%s%s", search->filename, name );\n\t\t\tif( !CZLoose_MayExist( netpath ) ) continue;\n\t\t\tif( FS_SysFileExists');
+edit(gameFilesystem,'FS_CreatePath( real_path );// Create directories up to the file',
+    'CZLoose_Clear();\n\t\tFS_CreatePath( real_path );// Create directories up to the file');
+edit(gameFilesystem,'iRet = rename( oldpath, newpath );',
+    'iRet = rename( oldpath, newpath );\n\tif( iRet == 0 ) CZLoose_Clear();');
+edit(gameFilesystem,'iRet = remove( real_path );',
+    'iRet = remove( real_path );\n\tif( iRet == 0 ) CZLoose_Clear();');
+
+// A loose read can keep the descriptor returned by the search itself.
+// File timestamps still use the separate FS_FileTime API when requested.
+edit(gameFilesystem,'static file_t* FS_SysOpen( const char* filepath, const char* mode )',
+    'static file_t* FS_SysOpenWithHandle( const char* filepath, const char* mode, int handle )');
+edit(gameFilesystem,'\tfile->filetime = FS_SysFileTime( filepath );','\t// Query timestamps through FS_FileTime only when needed.');
+edit(gameFilesystem,'file->handle = open( filepath, mod|opt, 0666 );',
+    'file->handle = handle >= 0 ? handle : open( filepath, mod|opt, 0666 );');
+edit(gameFilesystem,'MsgDev( D_ERROR, "FS_SysOpen: Cannot lseek file: %s\\n", strerror(errno));\n\t\treturn NULL;',
+    'MsgDev( D_ERROR, "FS_SysOpen: Cannot lseek file: %s\\n", strerror(errno));\n\t\tclose( file->handle );\n\t\tMem_Free( file );\n\t\treturn NULL;');
+edit(gameFilesystem,'\n\treturn file;\n}\n\n\n/*\n===========\nFS_OpenPackedFile',
+    '\n\treturn file;\n}\n\nstatic file_t *FS_SysOpen( const char *path, const char *mode )\n{\n\treturn FS_SysOpenWithHandle( path, mode, -1 );\n}\n\n/*\n===========\nFS_OpenPackedFile');
+edit(gameFilesystem,'searchpath_t *FS_FindFile( const char *name, int* index, qboolean gamedironly )',
+    'static searchpath_t *FS_FindFileInternal( const char *name, int *index, qboolean gamedironly, int *looseHandle )');
+edit(gameFilesystem,'if( !CZLoose_MayExist( netpath ) ) continue;\n\t\t\tif( FS_SysFileExists',
+    'if( !CZLoose_MayExist( netpath ) ) continue;\n\t\t\tif( looseHandle )\n\t\t\t{\n\t\t\t\t*looseHandle = open( netpath, O_RDONLY|O_BINARY );\n\t\t\t\tif( *looseHandle < 0 ) continue;\n\t\t\t\tif( index ) *index = -1;\n\t\t\t\treturn search;\n\t\t\t}\n\t\t\tif( FS_SysFileExists');
+edit(gameFilesystem,'searchpath_t *FS_GetSearchPaths()\n{',
+    'searchpath_t *FS_FindFile( const char *name, int *index, qboolean gamedironly )\n{\n\treturn FS_FindFileInternal( name, index, gamedironly, NULL );\n}\n\nsearchpath_t *FS_GetSearchPaths()\n{');
+edit(gameFilesystem,'search = FS_FindFile( filename, &pack_ind, gamedironly );\n\n\t// not found?',
+    'int looseHandle = -1;\n\tsearch = FS_FindFileInternal( filename, &pack_ind, gamedironly,\n\t\tCZDiag_UsesLooseSteamData() && !Q_strcmp( mode, "rb" ) ? &looseHandle : NULL );\n\n\t// not found?');
+edit(gameFilesystem,'return FS_SysOpen( path, mode );','return FS_SysOpenWithHandle( path, mode, looseHandle );');
+
+const mapSoundSource = 'Xash3DS/engine/client/s_load.c';
+if (!fs.readFileSync(path.join(root,mapSoundSource),'utf8').includes('deferred=%u')) {
+edit(mapSoundSource,'void S_EndRegistration( void )\n{',
+    'void S_EndRegistration( void )\n{\n\tdouble start = Sys_DoubleTime();\n\tunsigned samples = 0;');
+edit(mapSoundSource,'\t\tS_LoadSound( sfx );\n\t}\n\ts_registering = false;',
+    '\t\tif( !sfx->cache ) ++samples;\n\t\tS_LoadSound( sfx );\n\t}\n\tCZDiag_Log( "phase=map_audio_registration samples=%u ms=%.0f", samples, (Sys_DoubleTime()-start)*1000.0 );\n\ts_registering = false;');
+}
+
+// Routine asset detail is buffered until the next phase/error marker.
+edit(startupDiag,"    fputc('\\n', phase_log);\n    fflush(phase_log);",
+    "    fputc('\\n', phase_log);\n    if (strncmp(format,\"phase=studio_header \",20) &&\n        strncmp(format,\"phase=brush_texture \",20) &&\n        strncmp(format,\"phase=memory event=studio_begin \",32))\n        fflush(phase_log);");
+edit(mapSoundSource,'\tunsigned samples = 0;', '\tunsigned samples = 0, deferred = 0;');
+edit(mapSoundSource,'\t\tif( !sfx->cache ) ++samples;',
+    '\t\t// Dialogue can load on first use. Keep weapon and movement samples ready.\n\t\tif( !sfx->cache && CZDiag_UsesLooseSteamData() &&\n\t\t\t(!Q_strnicmp( sfx->name, "radio/", 6 ) || !Q_strnicmp( sfx->name, "hostage/", 8 ) ||\n\t\t\t !Q_strnicmp( sfx->name, "bot/", 4 )) )\n\t\t{\n\t\t\t++deferred;\n\t\t\tcontinue;\n\t\t}\n\t\tif( !sfx->cache ) ++samples;');
+edit(mapSoundSource,'phase=map_audio_registration samples=%u ms=%.0f", samples,',
+    'phase=map_audio_registration samples=%u deferred=%u ms=%.0f", samples, deferred,');
+edit('Xash3DS/engine/client/cl_main.c','\tR_NewMap(); // tell the render about new map',
+    '\tCZDiag_Log("phase=map_graphics_world_begin");\n\tR_NewMap(); // tell the render about new map');
+edit('Xash3DS/engine/client/cl_main.c','\tclgame.dllFuncs.pfnVidInit();\n\n\t// release unused SpriteTextures',
+    '\tclgame.dllFuncs.pfnVidInit();\n\tCZDiag_Log("phase=map_graphics_world_ready");\n\n\t// release unused SpriteTextures');
+
+
+// Experimental audio cache is generated outside runtime and mounted only for CS.
+fs.copyFileSync('native/cstrike/cz_audio_cache.inc',path.join(root,'Xash3DS/engine/platform/ctr/cz_audio_cache.inc'));
+edit(startupDiag, 'int CZDiag_Begin(void)',
+    '#include <dirent.h>\n#include <strings.h>\n#include "cz_touch_ui.h"\n#include "cz_audio_cache.inc"\n\nint CZDiag_Begin(void)');
+edit(gameFilesystem,'\tFS_AddGameHierarchy( GI->gamefolder, FS_GAMEDIR_PATH );',
+    '\tFS_AddGameHierarchy( GI->gamefolder, FS_GAMEDIR_PATH );\n\tif( !Q_stricmp(GI->gamefolder, "cstrike") )\n\t{\n\t\textern const char *CZAudioCache_Path(void);\n\t\tconst char *cache=CZAudioCache_Path();\n\t\tif( cache ) FS_AddPack_Fullpath(cache,NULL,false,FS_NOWRITE_PATH|FS_GAMEDIR_PATH);\n\t}');
+
 edit('csclient/cl_dll/cdll_int.cpp','gEngfuncs = *pEnginefuncs;','gEngfuncs = *pEnginefuncs;\n\tCZDiag_Log("phase=cs_client_initialize interface=%d",iVersion);');
 edit('regamelite/dlls/game.cpp','g_bIsCzeroGame = UTIL_IsGame("czero");','CZDiag_Log("phase=cs_server_initialize");\n\tg_bIsCzeroGame = UTIL_IsGame("czero");');
 
@@ -406,6 +492,9 @@ for (const expression of ['(iMaxRadius + x - size * 2)', '(iMaxRadius + y - size
  edit(radar, expression + ' * gHUD.m_flScale', expression + ' * czRadarPhysical');
 
 const mainMenu = 'Xash3DS/mainui_3ds/menus/Main.cpp';
+edit(mainMenu, '#define ART_MINIMIZE_N', 'extern "C" int CZDiag_UsesLooseSteamData(void);\n\n#define ART_MINIMIZE_N');
+edit(mainMenu, '\tAddItem( minimizeBtn );\n\tAddItem( quitButton );',
+    '\t// The handheld menu supplies its own controls when desktop artwork is absent.\n\tif( !CZDiag_UsesLooseSteamData() )\n\t{\n\t\tAddItem( minimizeBtn );\n\t\tAddItem( quitButton );\n\t}');
 edit(mainMenu, 'newGame.onReleased = UI_NewGame_Menu;', 'newGame.onReleased = UI_CreateGame_Menu;');
 
 edit(mainMenu,'\n\tdialog.Link( this );','\n\tnewGame.SetGrayed( false );\n\thazardCourse.SetGrayed( true );\n\tsaveRestore.SetGrayed( true );\n\tpreviews.SetGrayed( true );\n\tcustomGame.SetGrayed( true );\n\tdialog.Link( this );');
@@ -459,7 +548,10 @@ edit(input,'hidScanInput();\n\thidTouchRead(&touch);', `int context = cls.disabl
 	CZUI_SetContext(context);
 	hidScanInput();
 	hidTouchRead(&touch);`);
-edit('Xash3DS/engine/common/host.c','CZDiag_GraphicsReady();','CZDiag_GraphicsReady();\n\tCZUI_Loading("Starting Counter-Strike");');
+if (!fs.readFileSync(path.join(root,'Xash3DS/engine/common/host.c'),'utf8').includes('CZAudioCache_Prepare();'))
+    edit('Xash3DS/engine/common/host.c','CZDiag_GraphicsReady();','CZDiag_GraphicsReady();\n\tCZUI_Loading("Starting Counter-Strike");');
+edit('Xash3DS/engine/common/host.c','\tCZUI_Loading("Starting Counter-Strike");',
+    '\textern void CZAudioCache_Prepare(void);\n\tCZAudioCache_Prepare();\n\tCZUI_Loading("Starting Counter-Strike");');
 edit('Xash3DS/engine/common/host.c','#include "platform/ctr/cz_controls.h"','#include "platform/ctr/cz_controls.h"\n#include "platform/ctr/cz_touch_ui.h"');
 
 
@@ -546,6 +638,11 @@ edit('Xash3DS/engine/client/cl_events.c','ev->func( &ei->args );', `double start
 				ev->func( &ei->args );
 				CZPerf_Record(0, cl.event_precache[ei->index], Sys_DoubleTime() - started);`);
 edit('Xash3DS/engine/client/s_load.c','#include "sound.h"','#include "sound.h"\n#include "platform/ctr/cz_memory_diag.h"');
+const soundIncludes = '#include "platform/ctr/cz_memory_diag.h"\n#include "platform/ctr/cz3ds_diag.h"';
+const duplicateSoundIncludes = soundIncludes + '\n#include "platform/ctr/cz_memory_diag.h"';
+if (fs.readFileSync(path.join(root,mapSoundSource),'utf8').replaceAll('\r\n','\n').includes(duplicateSoundIncludes))
+    fs.writeFileSync(path.join(root,mapSoundSource),fs.readFileSync(path.join(root,mapSoundSource),"utf8").replaceAll("\r\n","\n").replace(duplicateSoundIncludes,soundIncludes));
+edit(mapSoundSource,'#include "platform/ctr/cz_memory_diag.h"',soundIncludes);
 edit('Xash3DS/engine/client/s_load.c','if( Q_stricmp( sfx->name, "*default" ))',
     'double started = Sys_DoubleTime();\n\tif( Q_stricmp( sfx->name, "*default" ))');
 edit('Xash3DS/engine/client/s_load.c','sfx->cache = sc;',
@@ -694,8 +791,7 @@ edit("Xash3DS/engine/common/model.c",
 edit("Xash3DS/engine/client/client.h", "void S_BeginRegistration( void );",
 `void S_BeginRegistration( void );
 void S_ReleaseMapSamples( void );`);
-edit("Xash3DS/engine/client/s_load.c", "void S_BeginRegistration( void )",
-`void S_ReleaseMapSamples( void )
+const previousSoundRelease = `void S_ReleaseMapSamples( void )
 {
 	if( !dma.initialized ) return;
 	S_StopAllSounds();
@@ -711,9 +807,41 @@ edit("Xash3DS/engine/client/s_load.c", "void S_BeginRegistration( void )",
 		FS_FreeSound( sfx->cache );
 		sfx->cache = NULL;
 	}
-}
+}`;
+const boundedSoundRelease = `extern int CZDiag_UsesLooseSteamData(void);
 
-void S_BeginRegistration( void )`);
+void S_ReleaseMapSamples( void )
+{
+	if( !dma.initialized ) return;
+	S_StopAllSounds();
+	size_t keptBytes = 0;
+	unsigned kept = 0;
+	const size_t retentionLimit = CZDiag_UsesLooseSteamData() ? 768 * 1024 : 0;
+	static const char *const shared[] = { "weapons/", "player/", "items/", "common/", "radio/", "buttons/" };
+	for( int i = 0; i < s_numSfx; i++ )
+	{
+		sfx_t *sfx = s_knownSfx[i];
+		if( !sfx || !sfx->cache ) continue;
+		qboolean keep = false;
+		for( unsigned j = 0; j < sizeof(shared)/sizeof(shared[0]); ++j )
+			if( !Q_strncmp( sfx->name, shared[j], Q_strlen(shared[j]) )) { keep = true; break; }
+		if( keep && sfx->cache->size < retentionLimit - keptBytes )
+		{
+			keptBytes += sfx->cache->size;
+			++kept;
+			continue;
+		}
+		/* Release map-specific and excess sounds so the arena can coalesce. */
+		FS_FreeSound( sfx->cache );
+		sfx->cache = NULL;
+	}
+	CZDiag_Log( "phase=shared_audio_retained samples=%u bytes=%lu", kept, (unsigned long)keptBytes );
+}`;
+if (fs.readFileSync(path.join(root,mapSoundSource),'utf8').replaceAll('\r\n','\n').includes(previousSoundRelease))
+    edit(mapSoundSource,previousSoundRelease,boundedSoundRelease);
+else
+    edit(mapSoundSource,"void S_BeginRegistration( void )",
+        boundedSoundRelease + "\n\nvoid S_BeginRegistration( void )");
 
 // Stock Siege includes two locked rotating doors with no "distance" key.
 // AngularMove already handles identical angles. Preserve the stationary model.

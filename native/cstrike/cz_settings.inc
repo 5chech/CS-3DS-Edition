@@ -1,15 +1,18 @@
 /* Display, controls and network share the same card geometry for touch and D-pad. */
 static int settingsReturn, settingsFocus;
 static void OpenWallpaperPage(int next);
+static int RemoveImportedWallpapers(void);
+extern int CZAudioCache_RequestReset(void);
+static const char *resetStatus;
 
 enum {
     SET_TAB, SET_BACK, SET_FPS, SET_SCALE, SET_PROFILE, SET_BINDING, SET_READONLY,
-    SET_WALLPAPER, SET_SENSITIVITY, SET_AUTO_JOIN, SET_REPORTS, SET_AUTO_CHECK, SET_CHECK, SET_SENS_STEP, SET_SENS_RESET
+    SET_WALLPAPER, SET_SENSITIVITY, SET_AUTO_JOIN, SET_REPORTS, SET_AUTO_CHECK, SET_CHECK, SET_SENS_STEP, SET_SENS_RESET, SET_OPEN_RESET, SET_RESET_PREFS, SET_RESET_GAME
 };
 
 static int IsHandheldSettings(void)
 {
-    return page==PAGE_DISPLAY || page==PAGE_CONTROLS || page==PAGE_NETWORK || page==PAGE_SENSITIVITY;
+    return page==PAGE_DISPLAY || page==PAGE_CONTROLS || page==PAGE_NETWORK || page==PAGE_SENSITIVITY || page==PAGE_RESET_SETTINGS;
 }
 
 static void OpenSettings(int origin)
@@ -23,6 +26,12 @@ static int SettingsCards(FrontCard *cards)
 {
     int n=0;
 #define SET_CARD(x,y,w,h,action,value,label) cards[n++]=(FrontCard){x,y,w,h,action,value,-1,label}
+    if (page==PAGE_RESET_SETTINGS) {
+        SET_CARD(12,93,296,30,SET_RESET_PREFS,0,"Reset settings only");
+        SET_CARD(12,131,296,30,SET_RESET_GAME,0,"Reset game to defaults");
+        SET_CARD(12,206,296,26,SET_TAB,PAGE_DISPLAY,"Cancel");
+        return n;
+    }
     if (page==PAGE_SENSITIVITY) {
         for (int i=0;i<2;++i) {
             SET_CARD(182,58+i*48,30,26,SET_SENS_STEP,i*2,"-");
@@ -41,7 +50,8 @@ static int SettingsCards(FrontCard *cards)
             SET_CARD(182,102+i*32,30,26,SET_SCALE,i*2,"-");
             SET_CARD(278,102+i*32,30,26,SET_SCALE,i*2+1,"+");
         }
-        SET_CARD(12,206,296,26,SET_WALLPAPER,0,"Wallpaper library");
+        SET_CARD(12,206,144,26,SET_WALLPAPER,0,"Wallpaper library");
+        SET_CARD(164,206,144,26,SET_OPEN_RESET,0,"Reset");
     } else if (page==PAGE_CONTROLS) {
         SET_CARD(12,70,296,24,SET_PROFILE,0,"Control profile");
         for (int i=0;i<CZCS_BUTTON_COUNT;++i)
@@ -62,8 +72,14 @@ static int SettingsCards(FrontCard *cards)
 static void DrawSettings(uint16_t *p)
 {
     Rect(p,0,0,320,240,INK);
-    FrontHeader(p,page==PAGE_SENSITIVITY ? "SENSITIVITY" : "SETTINGS",246);
-    if (page==PAGE_SENSITIVITY) {
+    FrontHeader(p,page==PAGE_RESET_SETTINGS ? "RESET" :
+        page==PAGE_SENSITIVITY ? "SENSITIVITY" : "SETTINGS",246);
+    if (page==PAGE_RESET_SETTINGS) {
+        Label(p,12,48,296,"What would you like to reset?",PAPER);
+        Label(p,12,66,296,"A full reset also clears the audio cache",DIM);
+        Label(p,12,78,296,"and removes imported wallpapers.",DIM);
+        if (resetStatus) FitLabel(p,12,180,296,resetStatus,PAPER);
+    } else if (page==PAGE_SENSITIVITY) {
         const char *const names[]={"Movement", "Looking"};
         const char *const axes[]={"Circle Pad", "C-Stick"};
         for (int i=0;i<2;++i) {
@@ -143,6 +159,23 @@ static void ActivateSettings(const FrontCard *c)
         if (!CZCS_AutoUpdateCheck() && !updateManual) UpdateCancel(0);
         break;
     case SET_CHECK: UpdateStart(1); break;
+    case SET_OPEN_RESET:
+        resetStatus=NULL;
+        FrontPage(PAGE_RESET_SETTINGS);
+        settingsFocus=2;
+        break;
+    case SET_RESET_PREFS:
+        CZCS_ResetSettings();
+        resetStatus="Settings restored.";
+        break;
+    case SET_RESET_GAME: {
+        int cache=CZAudioCache_RequestReset();
+        int wallpapers=RemoveImportedWallpapers();
+        CZCS_ResetSettings();
+        resetStatus=cache && wallpapers ? "Reset done. Audio rebuilds next launch."
+            : "Settings reset. Some files could not be cleared.";
+        break;
+    }
     case SET_SENS_STEP: CZCS_SetSensitivity(c->value/2,c->value%2 ? 1 : -1); break;
     case SET_SENS_RESET: CZCS_SetSensitivity(0,0); CZCS_SetSensitivity(1,0); break;
     }
@@ -172,7 +205,7 @@ static unsigned SettingsKeys(unsigned down)
     frontFocusVisible=1;
     dirty=1;
     if (keys & KEY_B) {
-        FrontPage(page==PAGE_SENSITIVITY ? PAGE_CONTROLS : settingsReturn);
+        FrontPage(page==PAGE_RESET_SETTINGS ? PAGE_DISPLAY : page==PAGE_SENSITIVITY ? PAGE_CONTROLS : settingsReturn);
         return keys;
     }
     FrontCard cards[16];
@@ -194,3 +227,4 @@ static unsigned SettingsKeys(unsigned down)
     settingsFocus=best;
     return keys;
 }
+

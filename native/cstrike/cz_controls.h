@@ -3,6 +3,7 @@
 int CZCS_ReportsEnabled(void);
 void CZCS_ToggleReports(void);
 void CZCS_AdjustHUD(int steps);
+void CZCS_ResetSettings(void);
 void CZCS_ApplyDefaults(void);
 #define CZCS_BUTTON_COUNT 10
 void CZCS_RegisterSettings(void);

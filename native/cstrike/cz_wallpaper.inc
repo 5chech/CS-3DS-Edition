@@ -436,6 +436,27 @@ static void OpenLocalWallpapers(void)
     WallpaperPage(PAGE_WALL_FILES);
 }
 
+static int RemoveImportedWallpapers(void)
+{
+    ScanWallpaperLibrary();
+    int ok=1;
+    char path[WALL_PATH];
+    for (int i=0; i<libraryCount; ++i) {
+        int id=libraryIds[i];
+        if (id<WALL_FIRST_IMPORT) continue;
+        LibraryPath(path,sizeof(path),id,"bmp");
+        if (remove(path)!=0 && errno!=ENOENT) { ok=0; continue; }
+        LibraryPath(path,sizeof(path),id,"txt");
+        if (remove(path)!=0 && errno!=ENOENT) ok=0;
+    }
+    if (remove(WALL_CUSTOM_PATH)!=0 && errno!=ENOENT) ok=0;
+    libraryLoaded=0;
+    libraryPage=0;
+    ResetWallpaperGrid();
+    FreeWallpaper();
+    return ok;
+}
+
 static void ActivateWallpaper(const FrontCard *card)
 {
     char path[WALL_PATH];

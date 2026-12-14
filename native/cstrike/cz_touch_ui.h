@@ -16,6 +16,7 @@ void CZUI_SetContext(int context);
 int CZUI_Gameplay(void);
 int CZUI_KeyboardHit(int x, int y, int keyboard);
 void CZUI_Loading(const char *message);
+void CZUI_AudioCacheProgress(const char *message,unsigned percent);
 void CZUI_SetMenu(int slots, const char *text, int isBuy);
 void CZUI_ClearMenu(void);
 int CZUI_HasMenu(void);

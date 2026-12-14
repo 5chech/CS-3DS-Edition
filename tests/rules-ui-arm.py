@@ -250,7 +250,20 @@ for i in range(6):
 put(symbols["recentCount"],6)
 assert call("CZUI_PanelTouch",245,194)==1
 draw(); save("bottom-recent-maps.png")
-assert call("CZUI_PanelTouch",234,16)==0 and get(symbols["frontOffset"])==0
+assert call("CZUI_PanelTouch",234,16)==1 and get(symbols["frontOffset"])==6
+draw(); save("bottom-random-map.png")
+hook("Com_RandomLong",lambda:r(1))
+assert call("CZUI_PanelTouch",60,80)==1
+assert get(symbols["selectedMap"])==5
+assert call("CZUI_FrontKeys",b)==b  # Setup -> maps
+assert call("CZUI_FrontKeys",b)==b  # Maps -> categories
+put(symbols["recentCount"],1)
+assert call("CZUI_PanelTouch",245,194)==1
+assert call("CZUI_PanelTouch",156,80)==0  # One map, no random tile
+assert call("CZUI_FrontKeys",b)==b
+put(symbols["recentCount"],0)
+assert call("CZUI_PanelTouch",245,194)==1
+assert call("CZUI_PanelTouch",60,80)==0  # Empty group
 assert call("CZUI_FrontKeys",b)==b
 assert call("CZUI_FrontKeys",b)==b
 assert call("CZUI_PanelTouch",264,16)==0 and call("CZUI_KeyboardHit",264,16,0)==1 and not backlight
