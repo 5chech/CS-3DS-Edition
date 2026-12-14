@@ -1,0 +1,592 @@
+/* Wallpaper files stay on the SD card. Only the current top image and picker
+ * thumbnails are cached, and both caches are released before map loading. */
+enum { WALL_W = 400, WALL_H = 218, WALL_DEFAULT = 4,
+       THUMB_W = 94, THUMB_H = 62, FILE_ROWS = 6, WALL_PATH = 512 };
+#define WALL_ROOT "sdmc:/"
+#define WALL_DIR WALL_ROOT "3ds/cz3ds/"
+#define WALL_CUSTOM_PATH WALL_DIR "wallpaper-path.txt"
+
+static const char wallpaperCredits[] =
+    "https://www.steamgriddb.com/grid/739456\n"
+    "https://www.steamgriddb.com/grid/3045\n"
+    "https://www.steamgriddb.com/grid/282375\n"
+    "https://cdn.wallpapersafari.com/24/82/a6AIBj.jpg\n"
+    "https://www.deviantart.com/betelgeuselcm/art/CS-1.6-menu-background-style-CSGO-T-Phoenix-Cnt.-968469790";
+static uint16_t *wallpaperPixels;
+static uint16_t (*wallThumbs)[THUMB_W*THUMB_H];
+static unsigned wallThumbMask;
+static int wallImage = -1, wallTopEnabled, wallTopPage = -1;
+static int wallReturn, wallFocus, wallKeyboard;
+static char wallFolder[WALL_PATH] = WALL_ROOT;
+static char wallError[64];
+static int wallFilePage, wallFileCount, wallFileMore;
+static struct { char name[256]; int directory; } wallFiles[FILE_ROWS];
+
+static int IsWallpaperPage(void)
+{
+    return page >= PAGE_SENSITIVITY && page <= PAGE_WALL_HELP;
+}
+
+static unsigned WallLE(const unsigned char *s, int bytes)
+{
+    unsigned value = 0;
+    for (int i = 0; i < bytes; ++i) value |= (unsigned)s[i] << (8*i);
+    return value;
+}
+
+/* BMP rows can be read independently. Keep only one source row in memory. */
+static int ReadWallpaperStream(FILE *file, uint16_t *out, int width, int height, int pitch)
+{
+    if (!file) return 0;
+    unsigned char header[54];
+    unsigned char *row = NULL;
+    int ok = 0;
+    if (fread(header, 1, sizeof(header), file) != sizeof(header) ||
+        header[0] != 'B' || header[1] != 'M' || WallLE(header+14,4) < 40 ||
+        WallLE(header+26,2) != 1 || WallLE(header+28,2) != 24 ||
+        WallLE(header+30,4) != 0) goto done;
+    unsigned offset = WallLE(header+10,4);
+    unsigned w = WallLE(header+18,4);
+    int signedHeight = (int)WallLE(header+22,4);
+    if (w == 0 || w > 4096 || signedHeight < -4096 || signedHeight > 4096 ||
+        signedHeight == 0 || offset < 54 || offset > 64*1024*1024) goto done;
+    int h = abs(signedHeight);
+    unsigned span = (w*3+3)&~3u;
+    if (fseek(file, 0, SEEK_END) != 0 || ftell(file) < (long)(offset+span*h)) goto done;
+    row = malloc(span);
+    if (!row) goto done;
+    int cropW = w, cropH = h;
+    if ((int)w*height > h*width) cropW = h*width/height;
+    else cropH = w*height/width;
+    if (!cropW) cropW = 1;
+    if (!cropH) cropH = 1;
+    int last = -1;
+    for (int y = 0; y < height; ++y) {
+        int line = (h-cropH)/2 + y*cropH/height;
+        if (signedHeight > 0) line = h-1-line;
+        if (line != last) {
+            if (fseek(file, offset+span*line, SEEK_SET) != 0 ||
+                fread(row, 1, span, file) != span) goto done;
+            last = line;
+        }
+        for (int x = 0; x < width; ++x) {
+            const unsigned char *bgr = row+3*((w-cropW)/2+x*cropW/width);
+            out[x*pitch+pitch-1-y] = RGB8_to_565(bgr[2],bgr[1],bgr[0]);
+        }
+    }
+    ok = 1;
+done:
+    free(row);
+    fclose(file);
+    return ok;
+}
+
+static int ReadWallpaper(const char *path, uint16_t *out, int width, int height, int pitch)
+{
+    return ReadWallpaperStream(fopen(path,"rb"),out,width,height,pitch);
+}
+
+static void FreeWallpaper(void)
+{
+    free(wallpaperPixels);
+    free(wallThumbs);
+    wallpaperPixels = NULL;
+    wallThumbs = NULL;
+    wallThumbMask = 0;
+    wallImage = wallTopPage = -1;
+}
+
+static void PresetPath(char *out, size_t size, int index)
+{
+    snprintf(out,size,WALL_DIR "wallpapers/%d.bmp",index+1);
+}
+
+static int CustomWallpaperPath(char *out)
+{
+    FILE *file = fopen(WALL_CUSTOM_PATH,"rb");
+    if (!file) return 0;
+    size_t size = fread(out,1,WALL_PATH-1,file);
+    int complete = feof(file);
+    fclose(file);
+    out[size] = 0;
+    return complete && strncmp(out,WALL_ROOT,sizeof(WALL_ROOT)-1) == 0;
+}
+
+static int WallpaperPath(char *path, size_t size, int id)
+{
+    if (id==5) return CustomWallpaperPath(path);
+    if (id<5) PresetPath(path,size,id);
+    else snprintf(path,size,WALL_DIR "library/%03d.bmp",id);
+    return 1;
+}
+
+static void LoadTopWallpaper(int index)
+{
+    char path[WALL_PATH];
+    if (!wallpaperPixels) wallpaperPixels = malloc(WALL_W*240*sizeof(uint16_t));
+    wallImage = index;
+    if (!wallpaperPixels) return;
+    memset(wallpaperPixels,0,WALL_W*240*sizeof(uint16_t));
+    if (WallpaperPath(path,sizeof(path),index) && ReadWallpaper(path,wallpaperPixels,WALL_W,WALL_H,240)) return;
+    PresetPath(path,sizeof(path),WALL_DEFAULT);
+    if (ReadWallpaper(path,wallpaperPixels,WALL_W,WALL_H,240)) return;
+    Rect(wallpaperPixels,0,0,WALL_W,WALL_H,INK);
+    LargeLabel(wallpaperPixels,125,102,"COUNTER STRIKE",PAPER);
+}
+
+void CZUI_TopMenu(int active)
+{
+    wallTopEnabled = active;
+    if (!active) wallTopPage = -1;
+}
+
+static void WallHint(uint16_t *p, int x, int width, const char *key, const char *label)
+{
+    uint16_t gray = RGB8_to_565(177,177,177);
+    Frame(p,x,WALL_H+4,width,14,RGB8_to_565(26,26,26),gray,gray);
+    Label(p,x+4,WALL_H+7,width-6,key,gray);
+    Label(p,x+width+7,WALL_H+7,90,label,gray);
+}
+
+int CZUI_TopFrame(void)
+{
+    if (loading[0]) {
+        if (!wallTopEnabled || !wallpaperPixels) return 0;
+        if (gspIsPresentPending(GFX_TOP)) gspWaitForEvent(GSPGPU_EVENT_VBlank0,false);
+        if (gspIsPresentPending(GFX_TOP)) return 0;
+        uint16_t *p=(uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
+        if (!p) return 0;
+        memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
+        Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
+        Label(p,14,WALL_H+7,350,"Loading",RGB8_to_565(177,177,177));
+        GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
+        gfxScreenSwapBuffers(GFX_TOP,false);
+        wallTopPage=-1;
+        return 1;
+    }
+    if (!wallTopEnabled || gameplay) { wallTopPage = -1; return 0; }
+    int index = CZCS_Wallpaper();
+    if (wallImage == index && wallTopPage == page) return 1;
+    if (wallImage != index) LoadTopWallpaper(index);
+    if (!wallpaperPixels) return 0;
+    /* A pending top flip still owns the back buffer. Retry next frame. */
+    if (gspIsPresentPending(GFX_TOP)) return 1;
+    uint16_t *p = (uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
+    if (!p) return 0;
+    memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
+    Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
+    if (wallKeyboard) {
+        Label(p,14,WALL_H+7,350,"Touch keys to type",RGB8_to_565(177,177,177));
+    } else if (page != PAGE_WALL_CREDITS) {
+        WallHint(p,14,46,"D-PAD","Move");
+        WallHint(p,129,15,"A","Select");
+    }
+    if (page != PAGE_MAIN && !wallKeyboard) WallHint(p,253,15,"B","Back");
+    GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
+    gfxScreenSwapBuffers(GFX_TOP,false);
+    wallTopPage = page;
+    return 1;
+}
+
+static int WallFilePath(char *out, size_t size, const char *name)
+{
+    int count = snprintf(out,size,"%s%s%s",wallFolder,
+        strcmp(wallFolder,WALL_ROOT) == 0 ? "" : "/",name);
+    return count >= 0 && (size_t)count < size;
+}
+
+static void ReadWallFolder(void)
+{
+    wallFileCount = wallFileMore = 0;
+    wallError[0] = 0;
+    DIR *dir = opendir(wallFolder);
+    if (!dir) {
+        snprintf(wallError,sizeof(wallError),"Folder could not be opened");
+        return;
+    }
+    int skip = wallFilePage*FILE_ROWS;
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        const char *name = entry->d_name;
+        if (name[0] == '.' || strlen(name) >= sizeof(wallFiles[0].name)) continue;
+        int folder = entry->d_type == DT_DIR;
+        if (entry->d_type == DT_UNKNOWN) {
+            struct stat info;
+            char path[WALL_PATH];
+            if (!WallFilePath(path,sizeof(path),name) || stat(path,&info) != 0) continue;
+            folder = S_ISDIR(info.st_mode);
+        }
+        const char *ext = strrchr(name,'.');
+        if (!folder && (!ext || Q_stricmp(ext,".bmp"))) continue;
+        if (skip) { --skip; continue; }
+        if (wallFileCount == FILE_ROWS) { wallFileMore = 1; break; }
+        snprintf(wallFiles[wallFileCount].name,sizeof(wallFiles[0].name),"%s",name);
+        wallFiles[wallFileCount++].directory = folder;
+    }
+    closedir(dir);
+}
+
+#include "cz_wallpaper_library.inc"
+
+static void WallpaperPage(int next)
+{
+    wallFocus = 0;
+    FrontPage(next);
+}
+
+static void OpenWallpaperPage(int next)
+{
+    wallReturn = page;
+    if (next == PAGE_WALLPAPER) {
+        libraryLoaded = libraryPage = 0;
+        libraryMessage[0] = 0;
+        ResetWallpaperGrid();
+    }
+    WallpaperPage(next);
+}
+
+static void WallpaperBack(void)
+{
+    switch (page) {
+    case PAGE_WALL_HELP: WallpaperPage(PAGE_WALL_FILES); break;
+    case PAGE_WALL_FILES:
+        if (strcmp(wallFolder,WALL_ROOT)) {
+            char *slash = strrchr(wallFolder,'/');
+            if (slash == wallFolder+sizeof(WALL_ROOT)-2) slash[1] = 0;
+            else *slash = 0;
+            wallFilePage = wallFocus = 0;
+            ReadWallFolder();
+            dirty=1;
+            return;
+        }
+        /* At the root, return to the library. */
+        WallpaperPage(PAGE_WALLPAPER);
+        ResetWallpaperGrid();
+        break;
+    case PAGE_WALL_DETAIL:
+        if (wallRemove) { wallRemove=0; wallFocus=0; dirty=1; break; }
+        WallpaperPage(PAGE_WALLPAPER);
+        break;
+    case PAGE_WALL_CREDITS:
+        WallpaperPage(PAGE_WALLPAPER);
+        ResetWallpaperGrid();
+        break;
+    default: WallpaperPage(wallReturn); break;
+    }
+}
+
+enum { WALL_PICK, WALL_FILE, WALL_PREV, WALL_NEXT, WALL_CREDIT, WALL_BACK, WALL_STEP, WALL_RESET,
+       WALL_BROWSE, WALL_TAB, WALL_TAB_GROUP, WALL_APPLY, WALL_REMOVE, WALL_DELETE, WALL_DISABLED, WALL_INACTIVE, WALL_HELP };
+static int WallpaperCards(FrontCard *cards)
+{
+    int n=0;
+#define WALL_CARD(x,y,w,h,action,value,label) cards[n++] = (FrontCard){x,y,w,h,action,value,-1,label}
+    if (page==PAGE_WALLPAPER) {
+        int current=libraryPage;
+        int total=libraryCount ? libraryCount : (int)(sizeof(wallPresets)/sizeof(*wallPresets));
+        int start=current*WALL_PAGE_SIZE;
+        for (int i=0;i<WALL_PAGE_SIZE;++i) {
+            int installed=start+i<total;
+            int action=installed ? (libraryLoaded ? WALL_PICK : WALL_DISABLED) : WALL_BROWSE;
+            WALL_CARD(12+100*(i%3),40+82*(i/3),96,78,action,start+i,
+                installed ? wallTitles[i] : "Add from SD");
+        }
+        WALL_CARD(12,210,56,24,WALL_CREDIT,0,"Credits");
+        /* A full page leaves an empty page available for the next import. */
+        int pages=total/WALL_PAGE_SIZE+1;
+        int group=(current/WALL_PAGE_TABS)*WALL_PAGE_TABS;
+        if (group) WALL_CARD(74,210,20,24,WALL_TAB_GROUP,group-1,"<");
+        for (int i=0;i<WALL_PAGE_TABS && group+i<pages;++i)
+            WALL_CARD((group ? 98 : 74)+i*23,210,20,24,WALL_TAB,group+i,NULL);
+        if (group+WALL_PAGE_TABS<pages)
+            WALL_CARD(286,210,22,24,WALL_TAB_GROUP,group+WALL_PAGE_TABS,">");
+    } else if (page==PAGE_WALL_FILES) {
+        WALL_CARD(210,4,46,24,WALL_HELP,0,"Help");
+        for (int i=0;i<wallFileCount;++i)
+            WALL_CARD(12,55+23*i,296,21,WALL_FILE,i,wallFiles[i].name);
+        WALL_CARD(12,208,146,26,wallFilePage ? WALL_PREV : WALL_INACTIVE,0,"Up");
+        WALL_CARD(162,208,146,26,wallFileMore ? WALL_NEXT : WALL_INACTIVE,0,"Down");
+    } else if (page==PAGE_SENSITIVITY) {
+        for (int i=0;i<2;++i) {
+            WALL_CARD(176,63+55*i,30,32,WALL_STEP,i*2,"-");
+            WALL_CARD(278,63+55*i,30,32,WALL_STEP,i*2+1,"+");
+        }
+        WALL_CARD(12,190,148,29,WALL_RESET,0,"Reset to default");
+    } else if (page==PAGE_WALL_DETAIL) {
+        if (wallRemove) {
+            WALL_CARD(12,141,144,34,WALL_BACK,0,"Cancel");
+            WALL_CARD(164,141,144,34,WALL_DELETE,0,"Remove");
+        } else {
+            WALL_CARD(12,141,296,34,WALL_APPLY,0,"Use wallpaper");
+            if (!IsPresetWallpaper(wallSelected))
+                WALL_CARD(12,180,296,34,WALL_REMOVE,0,"Remove from library");
+        }
+    }
+    WALL_CARD(262,4,46,24,WALL_BACK,0,"Back");
+#undef WALL_CARD
+    return n;
+}
+
+static void WrappedWallpaperText(uint16_t *p, int x, int y, int width, const char *text, uint16_t color)
+{
+    while (*text && y < 227) {
+        char line[100];
+        int n=0;
+        while (text[n] && text[n]!='\n' && n<(int)sizeof(line)-1) {
+            line[n]=text[n]; line[n+1]=0;
+            if (TextWidth(line)>width) break;
+            ++n;
+        }
+        line[n]=0;
+        Label(p,x,y,width,line,color);
+        text+=n;
+        if (*text=='\n') ++text;
+        y+=13;
+    }
+}
+
+static void DrawWallpaperPage(uint16_t *p)
+{
+    Rect(p,0,0,320,240,INK);
+    int grid = page==PAGE_WALLPAPER;
+    const char *heading = NULL;
+    switch (page) {
+    case PAGE_WALLPAPER: heading="WALLPAPER LIBRARY"; break;
+    case PAGE_SENSITIVITY: heading="SENSITIVITY"; break;
+    case PAGE_WALL_FILES: heading="ADD FROM SD"; break;
+    case PAGE_WALL_HELP: heading="IMPORT HELP"; break;
+    case PAGE_WALL_CREDITS: heading="IMAGE CREDITS"; break;
+    case PAGE_WALL_DETAIL: heading=wallRemove ? "REMOVE WALLPAPER" : "WALLPAPER"; break;
+    }
+    if (heading) FrontHeader(p,heading,246);
+    if (page==PAGE_SENSITIVITY) {
+        const char *const names[] = {"Movement","Looking"};
+        const char *const axes[] = {"Circle Pad","C-Stick"};
+        for (int i=0;i<2;++i) {
+            int y=63+55*i;
+            Frame(p,12,y-5,296,42,PANEL,BRASS,BRASS);
+            Label(p,22,y+3,140,names[i],PAPER);
+            Label(p,22,y+16,140,axes[i],DIM);
+            char value[16];
+            snprintf(value,sizeof(value),"%.2fx",CZCS_Sensitivity(i));
+            Label(p,219,y+12,53,value,GOLD);
+        }
+    } else if (page==PAGE_WALL_FILES) {
+        FitLabel(p,12,35,296,wallFolder+sizeof(WALL_ROOT)-2,DIM);
+        if (!wallFileCount && !wallError[0]) Label(p,12,70,296,"No folders or BMP images",DIM);
+        if (wallError[0]) FitLabel(p,12,195,296,wallError,DIM);
+    } else if (page==PAGE_WALL_HELP) {
+        Frame(p,12,44,296,82,PANEL,BRASS,BRASS);
+        Label(p,22,55,276,"File format",AMBER);
+        Label(p,22,73,276,"Uncompressed 24-bit BMP (.bmp)",PAPER);
+        Label(p,22,93,276,"Up to 4096 x 4096 pixels",PAPER);
+        Label(p,12,144,296,"Copy the BMP to your SD card, then select it.",DIM);
+        Label(p,12,163,296,"The library saves a copy cropped to fit.",DIM);
+    } else if (page==PAGE_WALL_CREDITS) {
+        WrappedWallpaperText(p,12,43,296,wallpaperCredits,PAPER);
+    } else if (page==PAGE_WALL_DETAIL) {
+        char title[48];
+        LibraryTitle(wallSelected,title,sizeof(title));
+        FitLabel(p,12,59,296,title,PAPER);
+        if (wallRemove) Label(p,12,91,296,"Remove this wallpaper from your library?",DIM);
+        else if (libraryMessage[0]) FitLabel(p,12,91,296,libraryMessage,DIM);
+    } else if (grid) {
+        wallGridDrawn=1;
+        if (libraryMessage[0]) FitLabel(p,12,201,296,libraryMessage,DIM);
+    }
+
+    FrontCard cards[22];
+    int count=WallpaperCards(cards);
+    int cell=0;
+    for (int i=0;i<count;++i) {
+        const FrontCard *c=&cards[i];
+        int inactive=c->action==WALL_INACTIVE;
+        int focused=frontFocusVisible && i==wallFocus && !inactive;
+        uint16_t outline=inactive ? RGB8_to_565(81,81,76) : focused ? AMBER : BRASS;
+        int active=c->action==WALL_TAB && c->value==libraryPage;
+        uint16_t fill=inactive ? RGB8_to_565(39,39,36) : active ? RGB8_to_565(81,65,35) : PANEL;
+        Frame(p,c->x,c->y,c->w,c->h,fill,outline,outline);
+        if (c->action==WALL_PICK || c->action==WALL_DISABLED) {
+            if (wallThumbMask & (1u<<cell)) {
+                for (int x=0;x<THUMB_W;++x)
+                    memcpy(p+(c->x+1+x)*240+240-(c->y+1+THUMB_H),wallThumbs[cell]+x*THUMB_H,THUMB_H*sizeof(*p));
+            } else {
+                const char *status = cell>=wallThumbCursor ?
+                    "Loading..." : "No preview";
+                FitLabel(p,c->x+9,c->y+27,c->w-18,status,DIM);
+            }
+            if (c->label && c->label[0]) FitLabel(p,c->x+5,c->y+65,c->w-10,c->label,PAPER);
+            if (c->action==WALL_PICK && page==PAGE_WALLPAPER && libraryIds[c->value]==CZCS_Wallpaper())
+                Rect(p,c->x+4,c->y+4,6,6,READY);
+            ++cell;
+            continue;
+        }
+        if (c->action==WALL_BROWSE) {
+            int left=c->x+(c->w-TextWidth(c->label))/2;
+            Label(p,left,c->y+(c->h-8)/2,c->x+c->w-left,c->label,focused ? PAPER : DIM);
+            continue;
+        }
+        char number[8];
+        const char *label=c->label;
+        if (c->action==WALL_TAB) { snprintf(number,sizeof(number),"%d",c->value+1); label=number; }
+        int y=c->y+(c->h-8)/2;
+        if (c->action==WALL_FILE && wallFiles[c->value].directory) Label(p,c->x+7,y,19,"DIR",GOLD);
+        int left=c->action==WALL_FILE ? 32 : (c->w-TextWidth(label))/2;
+        uint16_t color=inactive ? DIM : focused || active || c->action==WALL_FILE ? PAPER : GOLD;
+        FitLabel(p,c->x+left,y,c->w-left-3,label,color);
+    }
+}
+
+
+static void OpenLocalWallpapers(void)
+{
+    snprintf(wallFolder,sizeof(wallFolder),WALL_ROOT);
+    wallFilePage=0;
+    ReadWallFolder();
+    WallpaperPage(PAGE_WALL_FILES);
+}
+
+static void ActivateWallpaper(const FrontCard *card)
+{
+    char path[WALL_PATH];
+    int i=card->value;
+    switch (card->action) {
+    case WALL_BACK: WallpaperBack(); break;
+    case WALL_BROWSE: OpenLocalWallpapers(); break;
+    case WALL_HELP: WallpaperPage(PAGE_WALL_HELP); break;
+    case WALL_PICK:
+        wallSelected=libraryIds[i];
+        wallRemove=0;
+        libraryMessage[0]=0;
+        WallpaperPage(PAGE_WALL_DETAIL);
+        break;
+    case WALL_APPLY:
+        CZCS_SetWallpaper(wallSelected);
+        wallImage=wallTopPage=-1;
+        WallpaperBack();
+        break;
+    case WALL_REMOVE: wallRemove=1; wallFocus=0; break;
+    case WALL_DELETE:
+        if (wallSelected==5) snprintf(path,sizeof(path),WALL_CUSTOM_PATH);
+        else LibraryPath(path,sizeof(path),wallSelected,"bmp");
+        if (remove(path)!=0) {
+            snprintf(libraryMessage,sizeof(libraryMessage),"Could not remove wallpaper");
+            break;
+        }
+        if (wallSelected!=5) {
+            LibraryPath(path,sizeof(path),wallSelected,"txt");
+            remove(path);
+        }
+        if (CZCS_Wallpaper()==wallSelected) { CZCS_SetWallpaper(WALL_DEFAULT); wallImage=-1; }
+        libraryLoaded=0;
+        wallRemove=0;
+        WallpaperBack();
+        break;
+    case WALL_TAB: case WALL_TAB_GROUP:
+        libraryPage=i;
+        ResetWallpaperGrid();
+        break;
+    case WALL_CREDIT: WallpaperPage(PAGE_WALL_CREDITS); break;
+    case WALL_FILE:
+        if (!WallFilePath(path,sizeof(path),wallFiles[i].name)) {
+            snprintf(wallError,sizeof(wallError),"Path is too long");
+            break;
+        }
+        if (wallFiles[i].directory) {
+            snprintf(wallFolder,sizeof(wallFolder),"%s",path);
+            wallFilePage=wallFocus=0;
+            ReadWallFolder();
+        } else {
+            char title[48];
+            const char *name=wallFiles[i].name;
+            int len=strlen(name)-4;
+            snprintf(title,sizeof(title),"%.*s",len,name);
+            int imported=SaveLocalWallpaper(path,title);
+            if (imported<=0) {
+                snprintf(wallError,sizeof(wallError),"%s",imported<0 ?
+                    "Choose a valid 24-bit BMP" : "Could not save to the wallpaper library");
+                break;
+            }
+            libraryLoaded=0;
+            snprintf(libraryMessage,sizeof(libraryMessage),"Added to wallpaper library");
+            WallpaperPage(PAGE_WALLPAPER);
+            ResetWallpaperGrid();
+        }
+        break;
+    case WALL_PREV: case WALL_NEXT:
+        wallFilePage+=card->action==WALL_NEXT ? 1 : -1;
+        wallFocus=0;
+        ReadWallFolder();
+        break;
+    case WALL_STEP: CZCS_SetSensitivity(i/2,i%2 ? 1 : -1); break;
+    case WALL_RESET: CZCS_SetSensitivity(0,0); CZCS_SetSensitivity(1,0); break;
+    }
+    dirty=1;
+}
+
+static int WallpaperTouch(int x, int y)
+{
+    FrontCard cards[22];
+    int count=WallpaperCards(cards);
+    for (int i=0;i<count;++i) {
+        const FrontCard *c=&cards[i];
+        if (Hit(x,y,c->x,c->y,c->w,c->h)) {
+            if (c->action!=WALL_DISABLED && c->action!=WALL_INACTIVE) {
+                wallFocus=i;
+                ActivateWallpaper(c);
+            }
+            break;
+        }
+    }
+    return 1;
+}
+
+static unsigned WallpaperKeys(unsigned down)
+{
+    if (!IsWallpaperPage()) return 0;
+    unsigned keys=down & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_A|KEY_B);
+    if (!keys) return 0;
+    frontFocusVisible=1;
+    dirty=1;
+    FrontCard cards[22];
+    int count=WallpaperCards(cards);
+    if (wallFocus>=count || (cards[wallFocus].action==WALL_DISABLED || cards[wallFocus].action==WALL_INACTIVE)) {
+        wallFocus=0;
+        while ((cards[wallFocus].action==WALL_DISABLED || cards[wallFocus].action==WALL_INACTIVE)) ++wallFocus;
+    }
+    if (keys & KEY_B) WallpaperBack();
+    else if (keys & KEY_A) ActivateWallpaper(&cards[wallFocus]);
+    else {
+        const FrontCard *c=&cards[wallFocus];
+        int best=wallFocus,score=10000;
+        int horizontal=(keys & (KEY_DLEFT|KEY_DRIGHT))!=0;
+        int sign=keys & (KEY_DLEFT|KEY_DUP) ? -1 : 1;
+        for (int i=0;i<count;++i) {
+            if (cards[i].action==WALL_DISABLED || cards[i].action==WALL_INACTIVE) continue;
+            int dx=(2*cards[i].x+cards[i].w)-(2*c->x+c->w);
+            int dy=(2*cards[i].y+cards[i].h)-(2*c->y+c->h);
+            int main=sign*(horizontal ? dx : dy);
+            int distance=main+3*abs(horizontal ? dy : dx);
+            if (main>0 && distance<score) { best=i; score=distance; }
+        }
+        wallFocus=best;
+    }
+    return keys;
+}
+
+unsigned CZUI_OptionKeys(unsigned down)
+{
+    if (page==PAGE_EXIT_APP) return CZUI_FrontKeys(down);
+    if (page==PAGE_QUIT) {
+        unsigned keys=down & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_A|KEY_B);
+        if (!keys) return 0;
+        frontFocusVisible=1;
+        if (keys & KEY_B) CloseQuitDialog();
+        else if (keys & KEY_A) CZUI_PanelTouch(160,72+54*quitFocus);
+        else if (keys & KEY_DUP) quitFocus=(quitFocus+2)%3;
+        else if (keys & KEY_DDOWN) quitFocus=(quitFocus+1)%3;
+        dirty=1;
+        return keys;
+    }
+    return IsHandheldSettings() ? SettingsKeys(down) : WallpaperKeys(down);
+}

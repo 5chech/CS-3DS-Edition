@@ -12,7 +12,7 @@ For an available compiled build, copy `sd-card/3ds/cz3ds/cz3ds.3dsx` to the same
 
 ## Status
 
-The current source version is `0.26.0-beta`. Six participants are supported per match. Bots work on maps with compatible navigation data; some maps cannot use them. Local Wi-Fi requires both devices on the same network. Physical two-console play has been exercised. The first-shot performance hitch and loading performance across devices remain under investigation. See [CHANGELOG.md](CHANGELOG.md) for published milestones.
+The current source version is `0.27.0-beta`. Six participants are supported per match. Bots work on maps with compatible navigation data; some maps cannot use them. Local Wi-Fi requires both devices on the same network. Physical two-console play has been exercised. The first-shot performance hitch and loading performance across devices remain under investigation. See [CHANGELOG.md](CHANGELOG.md) for published milestones.
 
 Third-party source remains in its upstream repositories as pinned submodules. No proprietary game files are included.
 ## Community wallpaper experiment

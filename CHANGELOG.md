@@ -2,6 +2,15 @@
 
 Only selected beta milestones are listed. The Git history retains source changes between them.
 
+
+## 0.27.0-beta — 14 December 2026
+
+- Added a wallpaper library with SD card imports.
+- Redesigned handheld settings and added movement and look sensitivity.
+- Improved menu navigation, loading feedback and quit controls.
+- Added update-check settings for a future update feature.
+- Updated the Homebrew Launcher title.
+
 ## 0.26.0-beta — 13 December 2026
 
 - Redesigned the touch menus, map selection and match setup.

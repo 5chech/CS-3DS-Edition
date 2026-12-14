@@ -320,7 +320,7 @@ edit('Xash3DS/engine/common/host.c', '#include "platform/ctr/cz_memory_diag.h"',
 edit('Xash3DS/engine/common/host.c', 'Host_Userconfigd_f();',
     'Host_Userconfigd_f();\n\tCZCS_ApplyDefaults();');
 
-for(const name of ['cz_touch_ui.c','cz_touch_ui.h','cz_front_menu.inc']) fs.copyFileSync(path.join('native/cstrike',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
+for(const name of ['cz_touch_ui.c','cz_touch_ui.h','cz_front_menu.inc','cz_settings.inc','cz_wallpaper.inc','cz_wallpaper_library.inc']) fs.copyFileSync(path.join('native/cstrike',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
 fs.copyFileSync('native/cstrike/cz_touch_ui.h',path.join(root,'csclient/cz_touch_ui.h'));
 edit("Xash3DS/engine/platform/ctr/in_ctr.c","#include \"platform/ctr/cz3ds_diag.h\"","#include \"platform/ctr/cz3ds_diag.h\"\n#include \"platform/ctr/cz_touch_ui.h\"");
 edit("Xash3DS/engine/platform/ctr/in_ctr.c","memcpy(framebuffer, overlay, 240*320*2);","if(keyboard_enabled) memcpy(framebuffer, overlay, 240*320*2);\n\tCZUI_Draw(framebuffer, keyboard_enabled);");
@@ -1016,3 +1016,51 @@ void CZSV_ReleaseBuffers(void) {
 // BMP decoding has the same temporary image-pool lifetime as TGA/index expansion.
 edit('Xash3DS/engine/common/imagelib/img_bmp.c','#include "platform/ctr/cz3ds_diag.h"','#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
 edit('Xash3DS/engine/common/imagelib/img_bmp.c','image.rgba = Mem_Alloc( host.imagepool, image.size );','image.rgba = CZMem_AllocIndexed( host.imagepool, image.size, __FILE__, __LINE__ );');
+// Scale the joystick response after the engine's dead zone, without changing button input.
+const joySource = 'Xash3DS/engine/client/joyinput.c';
+edit(joySource, '#include "joyinput.h"', '#include "joyinput.h"\n#include "platform/ctr/cz_controls.h"');
+for(const [axis,control,look] of [['fw','forward',0],['side','side',0],['dpitch','pitch',1],['dyaw','yaw',1]]) {
+    const operator = ['fw','dyaw'].includes(axis) ? '-=' : '+=';
+    const lhs = ('*' + axis).padEnd(8) + operator + ' ';
+    const term = lhs + 'joy_' + control + '->value';
+    edit(joySource, term, lhs + 'CZCS_Sensitivity(' + look + ') * joy_' + control + '->value');
+}
+const topSwap = 'picaGL/source/picaGL.c';
+edit(topSwap, 'void pglSwapBuffers()\n{\n\tglFlush();', `extern int CZUI_TopFrame(void);
+void pglSwapBuffers()
+{
+	glFlush();
+	if (pglState->display == GFX_TOP && CZUI_TopFrame())
+	{
+		_queueRun(false);
+		return;
+	}`);
+const inputFile = path.join(root,input);
+let wallpaperInput = fs.readFileSync(inputFile,'utf8');
+if (!wallpaperInput.includes('CZUI_TopMenu(')) {
+    wallpaperInput = wallpaperInput.replace('CZUI_SetContext(context);', `CZUI_SetContext(context);
+	CZUI_TopMenu(context == 0 && cls.state == ca_disconnected && cls.key_dest == key_menu);`);
+    wallpaperInput = wallpaperInput.replace('unsigned frontKeys = (!keyboard_enabled', `unsigned frontKeys = !keyboard_enabled ? CZUI_OptionKeys(hidKeysDown()) : 0;
+	if (!frontKeys) frontKeys = (!keyboard_enabled`);
+    if (!wallpaperInput.includes('CZUI_OptionKeys(') || !wallpaperInput.includes('CZUI_TopMenu('))
+        throw Error('Unexpected handheld wallpaper input context');
+    fs.writeFileSync(inputFile, wallpaperInput);
+}
+
+if (!wallpaperInput.includes('CZUI_OpenQuitDialog();')) {
+    const marker = 'unsigned frontKeys = !keyboard_enabled ? CZUI_OptionKeys(hidKeysDown()) : 0;';
+    if (!wallpaperInput.includes(marker)) throw Error('Start quit input context missing');
+    wallpaperInput = wallpaperInput.replace(marker, `unsigned frontKeys = 0;
+	if (hidKeysDown() & KEY_START) {
+		keyboard_enabled=0;
+		CZUI_OpenQuitDialog();
+		frontKeys=hidKeysDown();
+	} else if (!keyboard_enabled) frontKeys=CZUI_OptionKeys(hidKeysDown());`);
+    fs.writeFileSync(inputFile, wallpaperInput);
+}
+
+if (!wallpaperInput.includes('CZUI_WallpaperFrame();')) {
+    const marker = 'if(CZUI_Dirty()) CZUI_Present(keyboard_enabled,shift_pressed);';
+    if (!wallpaperInput.includes(marker)) throw Error('Wallpaper refresh point missing');
+    fs.writeFileSync(inputFile,wallpaperInput.replace(marker,'CZUI_WallpaperFrame();\n\t'+marker));
+}

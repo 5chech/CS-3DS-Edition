@@ -26,7 +26,7 @@ static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
     {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},
     {"Up", "cz_key_up", 2, 8}, {"Down", "cz_key_down", 4, 9}
 };
-static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin, *reports;
+static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin, *reports, *autoUpdateCheck;
 static int switchingModel, switching;
 static double switchingUntil;
 
@@ -35,19 +35,38 @@ static float Size(float value)
     return bound(0.30f, roundf(value * 40.0f) / 40.0f, 0.625f);
 }
 
+static convar_t *movementScale, *lookScale, *wallpaper;
+
 void CZCS_RegisterSettings(void)
 {
+    movementScale = Cvar_Get("cz_move_sensitivity", "1", CVAR_ARCHIVE, "Circle Pad movement sensitivity");
+    lookScale = Cvar_Get("cz_look_sensitivity", "1", CVAR_ARCHIVE, "C-Stick look sensitivity");
+    wallpaper = Cvar_Get("cz_wallpaper", "4", CVAR_ARCHIVE, "Handheld menu wallpaper");
     profile = Cvar_Get("cz_custom_controls", "0", CVAR_ARCHIVE, "Use handheld custom bindings");
     hudSize = Cvar_Get("cz_hud_size", "0.600", CVAR_ARCHIVE, "Handheld HUD size");
     radarSize = Cvar_Get("cz_radar_size", "0.500", CVAR_ARCHIVE, "Handheld radar size");
     showFPS = Cvar_Get("cz_show_fps", "1", CVAR_ARCHIVE, "Handheld FPS overlay");
     autoJoin = Cvar_Get("cz_auto_join", "0", CVAR_ARCHIVE, "Auto-join compatible hosts while browsing Wi-Fi games");
     reports = Cvar_Get("cz_reports", "1", CVAR_ARCHIVE, "Enable the handheld report shortcut");
+    autoUpdateCheck = Cvar_Get("cz_auto_update_check", "1", CVAR_ARCHIVE, "Automatically check for updates when the update service is available");
     for (int i = 0; i < CZCS_BUTTON_COUNT; ++i) {
         buttons[i].setting = Cvar_Get(buttons[i].variable, va("%d", buttons[i].standard),
             CVAR_ARCHIVE, "Action in the custom handheld profile");
     }
 }
+
+float CZCS_Sensitivity(int look)
+{
+    const convar_t *value = look ? lookScale : movementScale;
+    return value ? bound(0.25f, value->value, 2.0f) : 1.0f;
+}
+void CZCS_SetSensitivity(int look, int steps)
+{
+    float value = steps ? CZCS_Sensitivity(look) + steps * 0.125f : 1.0f;
+    Cvar_SetFloat(look ? "cz_look_sensitivity" : "cz_move_sensitivity", bound(0.25f, value, 2.0f));
+}
+int CZCS_Wallpaper(void) { return wallpaper ? bound(0, wallpaper->integer, 101) : 4; }
+void CZCS_SetWallpaper(int value) { Cvar_SetFloat("cz_wallpaper", value); }
 
 int CZCS_Custom(void) { return profile && profile->integer != 0; }
 int CZCS_ShowFPS(void) { return !showFPS || showFPS->integer != 0; }
@@ -118,6 +137,8 @@ void CZCS_ApplyDefaults(void)
 
 int CZCS_AutoJoin(void) { return autoJoin && autoJoin->integer!=0; }
 void CZCS_ToggleAutoJoin(void) { Cvar_SetFloat("cz_auto_join",!CZCS_AutoJoin()); }
+int CZCS_AutoUpdateCheck(void) { return !autoUpdateCheck || autoUpdateCheck->integer!=0; }
+void CZCS_ToggleAutoUpdateCheck(void) { Cvar_SetFloat("cz_auto_update_check",!CZCS_AutoUpdateCheck()); }
 int CZCS_ReportsEnabled(void) { return !reports || reports->integer!=0; }
 void CZCS_ToggleReports(void) { Cvar_SetFloat("cz_reports",!CZCS_ReportsEnabled()); }
 void CZCS_WeaponSwitch(void) {

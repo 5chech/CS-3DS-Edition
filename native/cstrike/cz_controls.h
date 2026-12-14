@@ -6,11 +6,17 @@ void CZCS_AdjustHUD(int steps);
 void CZCS_ApplyDefaults(void);
 #define CZCS_BUTTON_COUNT 10
 void CZCS_RegisterSettings(void);
+float CZCS_Sensitivity(int look);
+void CZCS_SetSensitivity(int look, int steps);
+int CZCS_Wallpaper(void);
+void CZCS_SetWallpaper(int value);
 float CZCS_RadarScale(void);
 float CZCS_HUDSize(void);
 int CZCS_ShowFPS(void);
 int CZCS_AutoJoin(void);
 void CZCS_ToggleAutoJoin(void);
+int CZCS_AutoUpdateCheck(void);
+void CZCS_ToggleAutoUpdateCheck(void);
 void CZCS_WeaponSwitch(void);
 int CZCS_ViewmodelEvents(void);
 int CZCS_Custom(void);

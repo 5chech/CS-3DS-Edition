@@ -2,6 +2,9 @@
 #include "mathlib.h"
 #include <3ds.h>
 #include <string.h>
+#include <dirent.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include "cz_touch_ui.h"
 #include "cz_controls.h"
@@ -25,7 +28,7 @@
 #define NOT_READY RGB8_to_565(237,102,88)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP };
 static int page;
 static char notice[96];
 static int optionsDown;
@@ -116,16 +119,20 @@ void CZUI_Notice(const char *message) {
  CZUI_Wake(); snprintf(notice,sizeof(notice),"%s",message);loading[0]=0;page=PAGE_NOTICE;dirty=1;
 }
 static void FreeFrontArtwork(void);
+static void FreeWallpaper(void);
+int CZUI_TopFrame(void);
 
 void CZUI_Loading(const char *message)
 {
     FreeFrontArtwork();
+    snprintf(loading,sizeof(loading),"%s",message ? message : "Loading map");
+    CZUI_TopFrame();
+    FreeWallpaper();
  notice[0]=0;optionsDown=0;
     CZUI_Wake();
     page = PAGE_MAIN;
     gameplay = 0;
     CZUI_ClearMenu();
-    snprintf(loading, sizeof(loading), "%s", message ? message : "Loading map");
     dirty = 1;
     CZUI_Present(0,0);
 }
@@ -308,43 +315,7 @@ static void Heading(uint16_t *p, const char *name, int game)
     Rect(p, 0,25,320,1,game ? BRASS : SHADE);
 }
 
-static void DrawSettings(uint16_t *p)
-{
-    char text[50];
-    Heading(p, "Handheld options", 0);
-    Button(p,8,30,96,22,"Display",0,page==PAGE_DISPLAY);
-    Button(p,110,30,96,22,"Controls",0,page==PAGE_CONTROLS);
-    Button(p,212,30,100,22,"Network",0,page==PAGE_NETWORK);
-    Frame(p,7,51,306,158,STEAM,LIGHT,SHADE);
-    if (page == PAGE_DISPLAY) {
-        const char *names[] = {"Frame counter","HUD scale","Radar scale","Brightness"};
-        for (int i=0; i<4; ++i) {
-            int y=60+i*36;
-            Label(p,19,y+10,110,names[i],PAPER);
-            if (!i) Button(p,158,y,138,30,CZCS_ShowFPS() ? "[x]  Show FPS" : "[ ]  Show FPS",0,0);
-            else {
-                snprintf(text,sizeof(text),i==3 ? "%.1f" : "%.3f", i==1 ? CZCS_HUDSize() : i==2 ? CZCS_RadarScale() : Cvar_VariableValue("gamma"));
-                Button(p,158,y,34,30,"-",0,0);
-                Label(p,204,y+11,53,text,GOLD);
-                Button(p,262,y,34,30,"+",0,0);
-            }
-        }
-    } else if(page==PAGE_NETWORK) {
-        Button(p,15,65,289,34,CZCS_AutoJoin() ? "[x] Auto-join found games" : "[ ] Auto-join found games",0,0);
-        Button(p,15,106,289,34,CZCS_ReportsEnabled() ? "[x] Bug report shortcut" : "[ ] Bug report shortcut",0,0);
-        Label(p,19,159,280,"L + R + Select opens reports",PAPER);
-        Label(p,19,180,280,"Auto-join only while browsing",PAPER);
-    } else {
-        Button(p,15,57,289,24,CZCS_Custom() ? "Profile     Custom" : "Profile     Standard",0,1);
-        for (int i=0; i<CZCS_BUTTON_COUNT; ++i) {
-            int x=15+(i%2)*146, y=85+(i/2)*24;
-            snprintf(text,sizeof(text),"%s   %s",CZCS_ButtonLabel(i),CZCS_ActionLabel(i));
-            if (CZCS_Custom()) Button(p,x,y,143,22,text,0,0);
-            else Label(p,x+7,y+7,130,text,PAPER);
-        }
-    }
-    Button(p,224,214,80,25,"Done",0,0);
-}
+static int frontFocusVisible;
 
 static int MenuSlotAt(int index)
 {
@@ -370,6 +341,8 @@ static void MenuGeometry(int index, int *x, int *y, int *w, int *h)
 
 static int Hit(int x,int y,int left,int top,int w,int h);
 #include "cz_front_menu.inc"
+#include "cz_settings.inc"
+#include "cz_wallpaper.inc"
 
 static void DrawJoin(uint16_t *p)
 {
@@ -411,6 +384,7 @@ static void DrawJoin(uint16_t *p)
 
 void CZUI_Draw(uint16_t *p, int keyboard)
 {
+    if (wallKeyboard != keyboard) { wallKeyboard = keyboard; wallTopPage = -1; }
     if (blanked) {
         Rect(p,0,0,320,240,0);
         dirty = 0;
@@ -447,6 +421,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         }
         dirty=0;return;
     }
+    if (!keyboard && IsWallpaperPage()) { DrawWallpaperPage(p); dirty = 0; return; }
     int game = gameplay && !page;
     if (keyboard) {
         Rect(p,0,0,320,59,INK);
@@ -477,9 +452,9 @@ void CZUI_Draw(uint16_t *p, int keyboard)
     } else if (page==PAGE_JOIN || page==PAGE_ADDRESS) { DrawJoin(p);
     } else if (!keyboard && page == PAGE_QUIT) {
         Heading(p,"Leave match",1);
-        Button(p,12,51,296,42,"Return to main menu",1,0);
-        Button(p,12,105,296,42,"Exit to Homebrew Launcher",1,0);
-        Button(p,12,159,296,42,"Cancel",1,0);
+        Button(p,12,51,296,42,"Return to main menu",1,frontFocusVisible && quitFocus==0);
+        Button(p,12,105,296,42,"Exit to Homebrew Launcher",1,frontFocusVisible && quitFocus==1);
+        Button(p,12,159,296,42,"Cancel",1,frontFocusVisible && quitFocus==2);
     } else if (!keyboard && page) {
         DrawSettings(p);
     } else if (game && (!menuSlots || keyboard)) {
@@ -572,14 +547,13 @@ void CZUI_PanelRelease(void) {
      frontSettingsHeld = 0;
      if (page == PAGE_MAIN && !gameplay) {
          if (host.realtime-optionsSince>=0.8) debugUntil=host.realtime+10;
-         else { settingsReturn=PAGE_MAIN; FrontPage(PAGE_DISPLAY); }
+         else { OpenSettings(PAGE_MAIN); }
      }
      return;
  }
  if(!optionsDown)return;optionsDown=0;
- settingsReturn=PAGE_MAIN;
  if(!gameplay && !page && host.realtime-optionsSince>=0.8) {debugUntil=host.realtime+5;dirty=1;return;}
- page=PAGE_DISPLAY;dirty=1;
+ OpenSettings(PAGE_MAIN);
 }
 
 int CZUI_KeyboardHit(int x, int y, int keyboard)
@@ -593,6 +567,8 @@ int CZUI_KeyboardHit(int x, int y, int keyboard)
 int CZUI_PanelTouch(int x, int y)
 {
     if (frontFocusVisible) { frontFocusVisible=0; dirty=1; }
+    if (IsWallpaperPage()) return WallpaperTouch(x,y);
+    if (IsHandheldSettings()) return SettingsTouch(x,y);
     if (IsFrontPage() || page==PAGE_JOIN || page==PAGE_ADDRESS) return FrontTouch(x,y);
     if (loading[0] && !gameplay) return 1;
     if(page==PAGE_REPORT_QR){page=PAGE_MAIN;dirty=1;return 1;}
@@ -621,7 +597,8 @@ int CZUI_PanelTouch(int x, int y)
     if (page == PAGE_QUIT) {
         if (Hit(x,y,12,51,296,42)) {CZLAN_Leaving();Cbuf_AddText("endgame;wait;menu_main\n");}
         else if (Hit(x,y,12,105,296,42)) {CZLAN_Leaving();Cbuf_AddText("quit\n");}
-        else if (!Hit(x,y,12,159,296,42)) return 1;
+        else if (Hit(x,y,12,159,296,42)) { CloseQuitDialog(); return 1; }
+        else return 1;
         page = PAGE_MAIN;
         dirty = 1;
         return 1;
@@ -639,35 +616,13 @@ int CZUI_PanelTouch(int x, int y)
         if(gameplay && !menuSlots && CZLAN_Waiting() && Hit(x,y,4,148,CZLAN_IsHost()?152:312,30)){CZLAN_ReadyToggle();return 1;}
         if(gameplay && !menuSlots && CZLAN_Waiting() && CZLAN_IsHost() && Hit(x,y,164,148,152,30)){CZLAN_StartReady();return 1;}
         if (gameplay && Hit(x,y,215,184,101,25)) {
-            page = PAGE_QUIT;
-            dirty = 1;
+            CZUI_OpenQuitDialog();
             return 1;
         }
         if (Hit(x,y,gameplay ? 4 : 12,214,gameplay ? 100 : 200,25)) { optionsDown=1;optionsSince=host.realtime;return 1; }
         return 0;
     }
-    if (Hit(x,y,224,214,80,25)) FrontPage(settingsReturn);
-    else if (Hit(x,y,8,30,96,22)) page=PAGE_DISPLAY;
-    else if (Hit(x,y,110,30,96,22)) page=PAGE_CONTROLS;
-    else if(Hit(x,y,212,30,100,22)) page=PAGE_NETWORK;
-    else if(page==PAGE_NETWORK){if(Hit(x,y,15,65,289,34))CZCS_ToggleAutoJoin();else if(Hit(x,y,15,106,289,34))CZCS_ToggleReports();}
-    else if (page==PAGE_DISPLAY) {
-        if (Hit(x,y,158,60,138,30)) CZCS_ToggleFPS();
-        for (int i=0;i<3;i++) {
-            int top=96+i*36;
-            if (Hit(x,y,158,top,34,30) || Hit(x,y,262,top,34,30)) {
-                int step=x<200 ? -1 : 1;
-                if(i<2)CZCS_SetSize(i==1,step);
-                else Cvar_SetFloat("gamma",bound(0.5f,roundf((Cvar_VariableValue("gamma")+step*0.1f)*10.0f)/10.0f,2.3f));
-            }
-        }
-    } else {
-        if (Hit(x,y,15,57,289,24)) CZCS_ToggleProfile();
-        for (int i=0;i<CZCS_BUTTON_COUNT;i++)
-            if (Hit(x,y,15+(i%2)*146,85+(i/2)*24,143,22)) CZCS_NextAction(i);
-    }
-    dirty=1;
-    return 1;
+    return 0;
 }
 
 void CZUI_Touch(int x, int y)

@@ -17,11 +17,12 @@ typedef struct {
 } FrontCard;
 
 static int frontFocus, frontGroup, frontOffset;
-static int frontFocusVisible, homeLower = 1, homeHeader = 3;
+static int homeLower = 1, homeHeader = 3;
 enum { JOIN_STATUS_Y = 41, JOIN_PEER_Y = 80, JOIN_PEER_STEP = 43,
        JOIN_ACTION_Y = 210, ADDRESS_KEYS_Y = 96, ADDRESS_KEY_STEP = 26 };
 static const char addressKeys[] = "123456789.0<";
-static int settingsReturn, editingMap, savedGroup, savedOffset;
+static int editingMap, savedGroup, savedOffset;
+static void OpenSettings(int origin);
 static int frontKeyboardToggle;
 static int recentMaps[MAPS_PER_PAGE], recentCount;
 static int frontSettingsHeld;
@@ -65,6 +66,25 @@ static void FrontPage(int next)
     page = next;
     frontFocus = 0;
     dirty = 1;
+}
+
+static int quitReturn, quitReturnFocus, quitFocus;
+
+void CZUI_OpenQuitDialog(void)
+{
+    if (loading[0] || page==PAGE_QUIT || page==PAGE_EXIT_APP) return;
+    CZUI_Wake();
+    quitReturn=page;
+    quitReturnFocus=frontFocus;
+    quitFocus=2;
+    FrontPage(gameplay ? PAGE_QUIT : PAGE_EXIT_APP);
+    if (!gameplay) frontFocus=0;
+}
+
+static void CloseQuitDialog(void)
+{
+    FrontPage(quitReturn);
+    frontFocus=quitReturnFocus;
 }
 
 static void RememberMap(int map)
@@ -389,7 +409,8 @@ static void FrontBack(void)
         frontGroup = savedGroup;
         frontOffset = savedOffset;
         FrontPage(PAGE_SETUP);
-    } else if (page == PAGE_MODES || page == PAGE_EXIT_APP) FrontPage(PAGE_MAIN);
+    } else if (page == PAGE_EXIT_APP) CloseQuitDialog();
+    else if (page == PAGE_MODES) FrontPage(PAGE_MAIN);
     else if (page == PAGE_MAPS) FrontPage(PAGE_MODES);
     else if (page == PAGE_SETUP) FrontPage(PAGE_MAPS);
 }
@@ -404,8 +425,7 @@ static void ActivateFront(const FrontCard *card)
         break;
     case FRONT_JOIN: FrontPage(PAGE_JOIN); CZLAN_Scan(); break;
     case FRONT_SETTINGS:
-        settingsReturn = page;
-        FrontPage(PAGE_DISPLAY);
+        OpenSettings(page);
         break;
     case FRONT_BACK: FrontBack(); break;
     case FRONT_INFO: break;
@@ -443,8 +463,8 @@ static void ActivateFront(const FrontCard *card)
         FrontPage(PAGE_MODES);
         break;
     case FRONT_KEYBOARD: frontKeyboardToggle = 1; break;
-    case FRONT_POWER: FrontPage(PAGE_EXIT_APP); break;
-    case FRONT_CANCEL: FrontPage(PAGE_MAIN); break;
+    case FRONT_POWER: CZUI_OpenQuitDialog(); break;
+    case FRONT_CANCEL: CloseQuitDialog(); break;
     case FRONT_QUIT: Cbuf_AddText("quit\n"); break;
     case FRONT_TEAM: teamSize = card->value; break;
     case FRONT_DIFFICULTY:
@@ -483,8 +503,12 @@ static int FrontTouch(int x, int y)
     return 0;
 }
 
+static unsigned WallpaperKeys(unsigned down);
+
 unsigned CZUI_FrontKeys(unsigned down)
 {
+    unsigned optionKeys = WallpaperKeys(down);
+    if (optionKeys) return optionKeys;
     if (!IsFrontPage() && page != PAGE_JOIN && page != PAGE_ADDRESS) return 0;
     unsigned keys = down & (KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT | KEY_A | KEY_B);
     if (!keys) return 0;
