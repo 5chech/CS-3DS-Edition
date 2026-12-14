@@ -36,6 +36,6 @@ cp Xash3DS/mainui_3ds/libmainui.a Xash3DS/lib/
 "$CZ_NODE" "$CZ_NAMESPACE"
 # Rebuild launcher metadata when build-time title options change.
 rm -f -- Xash3DS/cz3ds.smdh
-run_make engine Xash3DS TARGET=cz3ds "APP_TITLE=Counter-Strike 3DS EDITION" "APP_DESCRIPTION=Counter-Strike for Nintendo 3DS" "$OLDC" "$OLDCXX"
+run_make engine Xash3DS "CZ_HTTPS_PORTLIBS=$ROOT/cz-https-portlibs" TARGET=cz3ds "APP_TITLE=Counter-Strike 3DS EDITION" "APP_DESCRIPTION=Counter-Strike for Nintendo 3DS" "$OLDC" "$OLDCXX"
 echo "CS executable compiled; ABI and asset checks still required."
 

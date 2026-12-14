@@ -20,6 +20,8 @@ void CZLAN_StartReady(void);
 void CZLAN_JoiningToggle(void);
 void CZLAN_HostLeft(void);
 void CZLAN_Leaving(void);
+int NET_CZEnsureSockets(void);
+void NET_CZReleaseIdleSockets(void);
 int NET_CZEnable(int hosting);
 void NET_CZDisable(void);
 const char *NET_CZIP(void);

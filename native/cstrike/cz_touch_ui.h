@@ -32,6 +32,7 @@ unsigned CZUI_OptionKeys(unsigned down);
 void CZUI_TopMenu(int active);
 void CZUI_WallpaperFrame(void);
 void CZUI_OpenQuitDialog(void);
+int CZUI_UpdateNetworkBusy(void);
 int CZUI_TakeKeyboardToggle(void);
 int CZUI_PanelTouch(int x, int y);
 void CZUI_Touch(int x, int y);

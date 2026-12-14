@@ -23,6 +23,7 @@ enum { JOIN_STATUS_Y = 41, JOIN_PEER_Y = 80, JOIN_PEER_STEP = 43,
 static const char addressKeys[] = "123456789.0<";
 static int editingMap, savedGroup, savedOffset;
 static void OpenSettings(int origin);
+static void UpdateCancel(int matchStarted);
 static int frontKeyboardToggle;
 static int recentMaps[MAPS_PER_PAGE], recentCount;
 static int frontSettingsHeld;
@@ -70,8 +71,11 @@ static void FrontPage(int next)
 
 static int quitReturn, quitReturnFocus, quitFocus;
 
+static int DismissUpdateQR(void);
+
 void CZUI_OpenQuitDialog(void)
 {
+    if (DismissUpdateQR()) return;
     if (loading[0] || page==PAGE_QUIT || page==PAGE_EXIT_APP) return;
     CZUI_Wake();
     quitReturn=page;
@@ -475,6 +479,7 @@ static void ActivateFront(const FrontCard *card)
         break;
     case FRONT_START:
         if (CZLAN_Start(MapIndex(),teamSize,difficulty,wifiHost)) {
+            UpdateCancel(1);
             RememberMap(MapIndex());
             FrontPage(PAGE_MAIN);
         } else FrontPage(PAGE_JOIN);

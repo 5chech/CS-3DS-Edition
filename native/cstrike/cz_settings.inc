@@ -1,21 +1,21 @@
 /* Display, controls and network share the same card geometry for touch and D-pad. */
-static int settingsReturn, settingsFocus, updateCheckPressed;
+static int settingsReturn, settingsFocus;
 static void OpenWallpaperPage(int next);
 
 enum {
     SET_TAB, SET_BACK, SET_FPS, SET_SCALE, SET_PROFILE, SET_BINDING, SET_READONLY,
-    SET_WALLPAPER, SET_SENSITIVITY, SET_AUTO_JOIN, SET_REPORTS, SET_AUTO_CHECK, SET_CHECK
+    SET_WALLPAPER, SET_SENSITIVITY, SET_AUTO_JOIN, SET_REPORTS, SET_AUTO_CHECK, SET_CHECK, SET_SENS_STEP, SET_SENS_RESET
 };
 
 static int IsHandheldSettings(void)
 {
-    return page==PAGE_DISPLAY || page==PAGE_CONTROLS || page==PAGE_NETWORK;
+    return page==PAGE_DISPLAY || page==PAGE_CONTROLS || page==PAGE_NETWORK || page==PAGE_SENSITIVITY;
 }
 
 static void OpenSettings(int origin)
 {
     settingsReturn=origin;
-    settingsFocus=updateCheckPressed=0;
+    settingsFocus=0;
     FrontPage(PAGE_DISPLAY);
 }
 
@@ -23,6 +23,15 @@ static int SettingsCards(FrontCard *cards)
 {
     int n=0;
 #define SET_CARD(x,y,w,h,action,value,label) cards[n++]=(FrontCard){x,y,w,h,action,value,-1,label}
+    if (page==PAGE_SENSITIVITY) {
+        for (int i=0;i<2;++i) {
+            SET_CARD(182,58+i*48,30,26,SET_SENS_STEP,i*2,"-");
+            SET_CARD(278,58+i*48,30,26,SET_SENS_STEP,i*2+1,"+");
+        }
+        SET_CARD(12,206,296,26,SET_SENS_RESET,0,"Reset to default");
+        SET_CARD(262,4,46,24,SET_TAB,PAGE_CONTROLS,"Back");
+        return n;
+    }
     SET_CARD(12,38,96,24,SET_TAB,PAGE_DISPLAY,"Display");
     SET_CARD(112,38,96,24,SET_TAB,PAGE_CONTROLS,"Controls");
     SET_CARD(212,38,96,24,SET_TAB,PAGE_NETWORK,"Network");
@@ -53,8 +62,20 @@ static int SettingsCards(FrontCard *cards)
 static void DrawSettings(uint16_t *p)
 {
     Rect(p,0,0,320,240,INK);
-    FrontHeader(p,"SETTINGS",246);
-    if (page==PAGE_DISPLAY) {
+    FrontHeader(p,page==PAGE_SENSITIVITY ? "SENSITIVITY" : "SETTINGS",246);
+    if (page==PAGE_SENSITIVITY) {
+        const char *const names[]={"Movement", "Looking"};
+        const char *const axes[]={"Circle Pad", "C-Stick"};
+        for (int i=0;i<2;++i) {
+            int y=58+i*48;
+            Frame(p,12,y,296,26,PANEL,BRASS,BRASS);
+            Label(p,20,y+4,150,names[i],AMBER);
+            Label(p,20,y+15,150,axes[i],DIM);
+            char value[16];
+            snprintf(value,sizeof(value),"%.2fx",CZCS_Sensitivity(i));
+            Label(p,245-TextWidth(value)/2,y+9,60,value,PAPER);
+        }
+    } else if (page==PAGE_DISPLAY) {
         const char *const names[]={"HUD scale","Radar scale","Brightness"};
         const float values[]={CZCS_HUDSize(),CZCS_RadarScale(),Cvar_VariableValue("gamma")};
         for (int i=0;i<3;++i) {
@@ -66,8 +87,7 @@ static void DrawSettings(uint16_t *p)
             Label(p,245-TextWidth(value)/2,y+9,60,value,GOLD);
         }
     } else if (page==PAGE_NETWORK) {
-        Label(p,12,169,296,updateCheckPressed ? "Update checking isn't available yet."
-            : "Auto-join applies while browsing Wi-Fi games.",DIM);
+        FitLabel(p,12,169,296,UpdateSettingsStatus(),DIM);
         Label(p,12,185,296,"L + R + Select opens bug reports.",DIM);
     }
 
@@ -75,7 +95,7 @@ static void DrawSettings(uint16_t *p)
     int count=SettingsCards(cards);
     for (int i=0;i<count;++i) {
         const FrontCard *c=&cards[i];
-        int readOnly=c->action==SET_READONLY;
+        int readOnly=c->action==SET_READONLY || (c->action==SET_CHECK && UpdateCheckBusy());
         int focused=frontFocusVisible && settingsFocus==i && !readOnly;
         int selected=c->action==SET_TAB && c->value==page;
         uint16_t outline=readOnly ? RGB8_to_565(81,81,76) : focused ? AMBER : BRASS;
@@ -85,7 +105,7 @@ static void DrawSettings(uint16_t *p)
         int y=c->y+(c->h-8)/2;
         const char *value=NULL;
         if (c->action==SET_PROFILE) value=CZCS_Custom() ? "Custom" : "Standard";
-        else if (c->action==SET_BINDING || readOnly) value=CZCS_ActionLabel(c->value);
+        else if (c->action==SET_BINDING || c->action==SET_READONLY) value=CZCS_ActionLabel(c->value);
         else if (c->action==SET_FPS || c->action==SET_AUTO_JOIN || c->action==SET_REPORTS ||
             c->action==SET_AUTO_CHECK) value=c->value ? "On" : "Off";
         if (value) {
@@ -115,11 +135,16 @@ static void ActivateSettings(const FrontCard *c)
     case SET_PROFILE: CZCS_ToggleProfile(); break;
     case SET_BINDING: CZCS_NextAction(c->value); break;
     case SET_WALLPAPER: OpenWallpaperPage(PAGE_WALLPAPER); break;
-    case SET_SENSITIVITY: OpenWallpaperPage(PAGE_SENSITIVITY); break;
+    case SET_SENSITIVITY: settingsFocus=0; FrontPage(PAGE_SENSITIVITY); break;
     case SET_AUTO_JOIN: CZCS_ToggleAutoJoin(); break;
     case SET_REPORTS: CZCS_ToggleReports(); break;
-    case SET_AUTO_CHECK: CZCS_ToggleAutoUpdateCheck(); break;
-    case SET_CHECK: updateCheckPressed=1; break;
+    case SET_AUTO_CHECK:
+        CZCS_ToggleAutoUpdateCheck();
+        if (!CZCS_AutoUpdateCheck() && !updateManual) UpdateCancel(0);
+        break;
+    case SET_CHECK: UpdateStart(1); break;
+    case SET_SENS_STEP: CZCS_SetSensitivity(c->value/2,c->value%2 ? 1 : -1); break;
+    case SET_SENS_RESET: CZCS_SetSensitivity(0,0); CZCS_SetSensitivity(1,0); break;
     }
     dirty=1;
 }
@@ -146,7 +171,10 @@ static unsigned SettingsKeys(unsigned down)
     if (!keys) return 0;
     frontFocusVisible=1;
     dirty=1;
-    if (keys & KEY_B) { FrontPage(settingsReturn); return keys; }
+    if (keys & KEY_B) {
+        FrontPage(page==PAGE_SENSITIVITY ? PAGE_CONTROLS : settingsReturn);
+        return keys;
+    }
     FrontCard cards[16];
     int count=SettingsCards(cards);
     if (settingsFocus>=count || cards[settingsFocus].action==SET_READONLY) settingsFocus=0;

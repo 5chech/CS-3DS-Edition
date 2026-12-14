@@ -5,6 +5,9 @@ if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(ro
 const {restoreLan} = await import('./configure-lan.mjs'); restoreLan(root);
 const inputConfigured = fs.readFileSync(path.join(root,"Xash3DS/engine/platform/ctr/in_ctr.c"),"utf8").includes("CZCS_AdjustHUD");
 function edit(p,before,after){if(p==="Xash3DS/engine/platform/ctr/in_ctr.c" && inputConfigured)return;const file=path.join(root,p);let s=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');if(s.includes(after))return;if(s.split(before).length!==2)throw Error('Unexpected source context '+p);fs.writeFileSync(file,s.replace(before,after));}
+// The update checker uses the devkitPro curl and Mbed TLS ports.
+edit('Xash3DS/Makefile','-lclient -lserver -lctru','-lclient -lserver -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lctru');
+edit('Xash3DS/Makefile','$(CTRULIB) $(DEVKITPRO)/portlibs/3ds','$(CTRULIB) $(CZ_HTTPS_PORTLIBS) $(DEVKITPRO)/portlibs/3ds');
 // Engine pfnGetPlayerInfo clears sizeof(engine hud_player_info_t) even on a missing player.
 edit('csclient/engine/cdll_int.h','short bottomcolor;','short bottomcolor;\n\tuint64_t m_nSteamID;');
 edit('csclient/common/entity_state.h','weapondata[ 32 ]','weapondata[ 64 ]');
@@ -320,7 +323,7 @@ edit('Xash3DS/engine/common/host.c', '#include "platform/ctr/cz_memory_diag.h"',
 edit('Xash3DS/engine/common/host.c', 'Host_Userconfigd_f();',
     'Host_Userconfigd_f();\n\tCZCS_ApplyDefaults();');
 
-for(const name of ['cz_touch_ui.c','cz_touch_ui.h','cz_front_menu.inc','cz_settings.inc','cz_wallpaper.inc','cz_wallpaper_library.inc']) fs.copyFileSync(path.join('native/cstrike',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
+for(const name of ['cz_touch_ui.c','cz_touch_ui.h','cz_front_menu.inc','cz_settings.inc','cz_update.inc','cz_update_https.inc','cz_update_ca.inc','cz_update_version.h','cz_wallpaper.inc','cz_wallpaper_library.inc']) fs.copyFileSync(path.join('native/cstrike',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
 fs.copyFileSync('native/cstrike/cz_touch_ui.h',path.join(root,'csclient/cz_touch_ui.h'));
 edit("Xash3DS/engine/platform/ctr/in_ctr.c","#include \"platform/ctr/cz3ds_diag.h\"","#include \"platform/ctr/cz3ds_diag.h\"\n#include \"platform/ctr/cz_touch_ui.h\"");
 edit("Xash3DS/engine/platform/ctr/in_ctr.c","memcpy(framebuffer, overlay, 240*320*2);","if(keyboard_enabled) memcpy(framebuffer, overlay, 240*320*2);\n\tCZUI_Draw(framebuffer, keyboard_enabled);");

@@ -14,6 +14,13 @@ try {
     $allowed=[System.IO.Path]::GetFullPath((Join-Path $projectRoot 'build'))+[System.IO.Path]::DirectorySeparatorChar
     if(-not $prepared.StartsWith($allowed,[System.StringComparison]::OrdinalIgnoreCase)){throw 'Prepared directory must be inside this project build folder'}
     if(-not (Test-Path -LiteralPath (Join-Path $prepared "cstrike-preparation.json"))){throw "Not a prepared Counter-Strike candidate"}
+    # A workspace copy from signed devkitPro packages can supplement a shared toolchain.
+    $localHttps=Join-Path $projectRoot 'build/cz-https-portlibs/opt/devkitpro/portlibs/3ds'
+    if(Test-Path -LiteralPath (Join-Path $localHttps 'lib/libcurl.a')) {
+        $stagedHttps=Join-Path $prepared 'cz-https-portlibs'
+        New-Item -ItemType Directory -Force -Path $stagedHttps | Out-Null
+        Copy-Item -LiteralPath (Join-Path $localHttps 'include'),(Join-Path $localHttps 'lib') -Destination $stagedHttps -Recurse -Force
+    }
     $used=[System.Environment]::GetLogicalDrives()
     $letter=@('R','S','T','U','V','W','X','Y','Z') | Where-Object { $used -notcontains ($_+':\') -and -not (Test-Path -LiteralPath ($_+':\')) } | Select-Object -First 1
     if(-not $letter){throw 'No free temporary build-drive letter'}

@@ -24,7 +24,7 @@ static struct { char name[256]; int directory; } wallFiles[FILE_ROWS];
 
 static int IsWallpaperPage(void)
 {
-    return page >= PAGE_SENSITIVITY && page <= PAGE_WALL_HELP;
+    return page >= PAGE_WALLPAPER && page <= PAGE_WALL_HELP;
 }
 
 static unsigned WallLE(const unsigned char *s, int bytes)
@@ -166,7 +166,11 @@ int CZUI_TopFrame(void)
     }
     if (!wallTopEnabled || gameplay) { wallTopPage = -1; return 0; }
     int index = CZCS_Wallpaper();
-    if (wallImage == index && wallTopPage == page) return 1;
+    static unsigned drawnUpdate;
+    static u64 drawnUpdateMotion;
+    u64 updateMotion=wallKeyboard ? 0 : UpdateToastMotion();
+    if (wallImage==index && wallTopPage==page && drawnUpdate==updateRevision &&
+        drawnUpdateMotion==updateMotion) return 1;
     if (wallImage != index) LoadTopWallpaper(index);
     if (!wallpaperPixels) return 0;
     /* A pending top flip still owns the back buffer. Retry next frame. */
@@ -181,7 +185,12 @@ int CZUI_TopFrame(void)
         WallHint(p,14,46,"D-PAD","Move");
         WallHint(p,129,15,"A","Select");
     }
-    if (page != PAGE_MAIN && !wallKeyboard) WallHint(p,253,15,"B","Back");
+    if (page != PAGE_MAIN && !wallKeyboard) WallHint(p,324,15,"B","Back");
+    const char *updateAction=UpdateToastAction(updateMotion);
+    if (updateAction) WallHint(p,204,15,"X",updateAction);
+    DrawUpdateToast(p,wallpaperPixels,updateMotion);
+    drawnUpdate=updateRevision;
+    drawnUpdateMotion=updateMotion;
     GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
     gfxScreenSwapBuffers(GFX_TOP,false);
     wallTopPage = page;
@@ -275,7 +284,7 @@ static void WallpaperBack(void)
     }
 }
 
-enum { WALL_PICK, WALL_FILE, WALL_PREV, WALL_NEXT, WALL_CREDIT, WALL_BACK, WALL_STEP, WALL_RESET,
+enum { WALL_PICK, WALL_FILE, WALL_PREV, WALL_NEXT, WALL_CREDIT, WALL_BACK,
        WALL_BROWSE, WALL_TAB, WALL_TAB_GROUP, WALL_APPLY, WALL_REMOVE, WALL_DELETE, WALL_DISABLED, WALL_INACTIVE, WALL_HELP };
 static int WallpaperCards(FrontCard *cards)
 {
@@ -306,12 +315,6 @@ static int WallpaperCards(FrontCard *cards)
             WALL_CARD(12,55+23*i,296,21,WALL_FILE,i,wallFiles[i].name);
         WALL_CARD(12,208,146,26,wallFilePage ? WALL_PREV : WALL_INACTIVE,0,"Up");
         WALL_CARD(162,208,146,26,wallFileMore ? WALL_NEXT : WALL_INACTIVE,0,"Down");
-    } else if (page==PAGE_SENSITIVITY) {
-        for (int i=0;i<2;++i) {
-            WALL_CARD(176,63+55*i,30,32,WALL_STEP,i*2,"-");
-            WALL_CARD(278,63+55*i,30,32,WALL_STEP,i*2+1,"+");
-        }
-        WALL_CARD(12,190,148,29,WALL_RESET,0,"Reset to default");
     } else if (page==PAGE_WALL_DETAIL) {
         if (wallRemove) {
             WALL_CARD(12,141,144,34,WALL_BACK,0,"Cancel");
@@ -352,26 +355,13 @@ static void DrawWallpaperPage(uint16_t *p)
     const char *heading = NULL;
     switch (page) {
     case PAGE_WALLPAPER: heading="WALLPAPER LIBRARY"; break;
-    case PAGE_SENSITIVITY: heading="SENSITIVITY"; break;
     case PAGE_WALL_FILES: heading="ADD FROM SD"; break;
     case PAGE_WALL_HELP: heading="IMPORT HELP"; break;
     case PAGE_WALL_CREDITS: heading="IMAGE CREDITS"; break;
     case PAGE_WALL_DETAIL: heading=wallRemove ? "REMOVE WALLPAPER" : "WALLPAPER"; break;
     }
     if (heading) FrontHeader(p,heading,246);
-    if (page==PAGE_SENSITIVITY) {
-        const char *const names[] = {"Movement","Looking"};
-        const char *const axes[] = {"Circle Pad","C-Stick"};
-        for (int i=0;i<2;++i) {
-            int y=63+55*i;
-            Frame(p,12,y-5,296,42,PANEL,BRASS,BRASS);
-            Label(p,22,y+3,140,names[i],PAPER);
-            Label(p,22,y+16,140,axes[i],DIM);
-            char value[16];
-            snprintf(value,sizeof(value),"%.2fx",CZCS_Sensitivity(i));
-            Label(p,219,y+12,53,value,GOLD);
-        }
-    } else if (page==PAGE_WALL_FILES) {
+    if (page==PAGE_WALL_FILES) {
         FitLabel(p,12,35,296,wallFolder+sizeof(WALL_ROOT)-2,DIM);
         if (!wallFileCount && !wallError[0]) Label(p,12,70,296,"No folders or BMP images",DIM);
         if (wallError[0]) FitLabel(p,12,195,296,wallError,DIM);
@@ -518,8 +508,6 @@ static void ActivateWallpaper(const FrontCard *card)
         wallFocus=0;
         ReadWallFolder();
         break;
-    case WALL_STEP: CZCS_SetSensitivity(i/2,i%2 ? 1 : -1); break;
-    case WALL_RESET: CZCS_SetSensitivity(0,0); CZCS_SetSensitivity(1,0); break;
     }
     dirty=1;
 }
@@ -576,6 +564,8 @@ static unsigned WallpaperKeys(unsigned down)
 
 unsigned CZUI_OptionKeys(unsigned down)
 {
+    unsigned updateKeys=UpdateKeys(down);
+    if (updateKeys) return updateKeys;
     if (page==PAGE_EXIT_APP) return CZUI_FrontKeys(down);
     if (page==PAGE_QUIT) {
         unsigned keys=down & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_A|KEY_B);

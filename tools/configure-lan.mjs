@@ -24,7 +24,7 @@ export function configureLan(root) {
  fs.writeFileSync(path.join(root,'lan-compatibility.json'),JSON.stringify({identity,maps,historyFrames:32},null,2));
  const inc='#include "platform/ctr/cz_lan.h"';
  for(const p of ['Xash3DS/engine/common/network.c','Xash3DS/engine/server/sv_client.c','Xash3DS/engine/server/sv_init.c','Xash3DS/engine/client/cl_main.c'])edit(p,'#include "common.h"','#include "common.h"\n'+inc);
- edit('Xash3DS/engine/common/network.c',inc,inc+'\n#include "platform/ctr/cz3ds_diag.h"');
+ edit('Xash3DS/engine/common/network.c',inc,inc+'\n#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_touch_ui.h"');
  const network='Xash3DS/engine/common/network.c';
  const f=path.join(root,network);let ns=fs.readFileSync(f,'utf8');
  const a=ns.indexOf('\tSOC_buffer = (uint32_t*)memalign',ns.indexOf('void NET_Init( void )'));
@@ -32,7 +32,7 @@ export function configureLan(root) {
  if(a<0||b<0)throw Error('SOC lazy initialization context');
  ns=ns.slice(0,a)+'\t// SOC is initialized on demand; offline launch must work without Wi-Fi.'+ns.slice(b);
  fs.writeFileSync(f,ns);
- edit(network,'\twinsockInitialized = false;\n}', '\twinsockInitialized = false;\n#ifdef _3DS\n if (SOC_buffer) { socExit(); free(SOC_buffer); SOC_buffer=NULL; }\n#endif\n}');
+ edit(network,'\twinsockInitialized = false;\n}', '\twinsockInitialized = false;\n#ifdef _3DS\n if (SOC_buffer && !CZUI_UpdateNetworkBusy()) { socExit(); free(SOC_buffer); SOC_buffer=NULL; }\n#endif\n}');
  edit(network,'void NET_Restart_f( void )\n{', `int NET_CZActive(void) { return !noip; }
 const char *NET_CZIP(void)
 {
@@ -40,16 +40,25 @@ const char *NET_CZIP(void)
  address.s_addr = SOC_buffer ? gethostid() : 0;
  Q_strncpy(ip,inet_ntoa(address),sizeof(ip)); return ip;
 }
+int NET_CZEnsureSockets(void)
+{
+ if (SOC_buffer) return 1;
+ SOC_buffer=(uint32_t*)memalign(SOC_ALIGN,SOC_BUFFERSIZE);
+ if (!SOC_buffer) return 0;
+ int result=socInit(SOC_buffer,SOC_BUFFERSIZE);
+ CZDiag_Log("phase=lan_soc result=%08x",result);
+ if (result) { free(SOC_buffer); SOC_buffer=NULL; return 0; }
+ return 1;
+}
+void NET_CZReleaseIdleSockets(void)
+{
+ if (noip && SOC_buffer && !CZUI_UpdateNetworkBusy()) {
+  socExit(); free(SOC_buffer); SOC_buffer=NULL;
+ }
+}
 int NET_CZEnable(int hosting)
 {
- if (!SOC_buffer) {
-  SOC_buffer=(uint32_t*)memalign(SOC_ALIGN,SOC_BUFFERSIZE);
-  if (!SOC_buffer) return 0;
-  int result=socInit(SOC_buffer,SOC_BUFFERSIZE);
-  CZDiag_Log("phase=lan_soc result=%08x",result);
-  if (result) { free(SOC_buffer); SOC_buffer=NULL; return 0; }
- }
- if (!gethostid()) return 0;
+ if (!NET_CZEnsureSockets() || !gethostid()) return 0;
  noip=false;
  NET_Config(true,true);
  noip = !ip_sockets[NS_CLIENT] || (hosting && !ip_sockets[NS_SERVER]);

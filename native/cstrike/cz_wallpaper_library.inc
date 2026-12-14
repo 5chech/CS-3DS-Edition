@@ -143,6 +143,7 @@ static void ResetWallpaperGrid(void)
 /* Draw the grid before reading the SD card, then load one preview per frame. */
 void CZUI_WallpaperFrame(void)
 {
+    UpdateFrame(wallTopEnabled && !wallKeyboard);
     if (!wallGridDrawn || page!=PAGE_WALLPAPER || gspIsPresentPending(GFX_BOTTOM)) return;
     if (!libraryLoaded) {
         ScanWallpaperLibrary();

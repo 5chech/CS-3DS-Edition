@@ -1,6 +1,7 @@
 #include "common.h"
 #include "mathlib.h"
 #include <3ds.h>
+#include <curl/curl.h>
 #include <string.h>
 #include <dirent.h>
 #include <errno.h>
@@ -28,7 +29,7 @@
 #define NOT_READY RGB8_to_565(237,102,88)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP, PAGE_UPDATE };
 static int page;
 static char notice[96];
 static int optionsDown;
@@ -120,10 +121,12 @@ void CZUI_Notice(const char *message) {
 }
 static void FreeFrontArtwork(void);
 static void FreeWallpaper(void);
+static void UpdateCancel(int matchStarted);
 int CZUI_TopFrame(void);
 
 void CZUI_Loading(const char *message)
 {
+    UpdateCancel(0);
     FreeFrontArtwork();
     snprintf(loading,sizeof(loading),"%s",message ? message : "Loading map");
     CZUI_TopFrame();
@@ -341,6 +344,7 @@ static void MenuGeometry(int index, int *x, int *y, int *w, int *h)
 
 static int Hit(int x,int y,int left,int top,int w,int h);
 #include "cz_front_menu.inc"
+#include "cz_update.inc"
 #include "cz_settings.inc"
 #include "cz_wallpaper.inc"
 
@@ -421,6 +425,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         }
         dirty=0;return;
     }
+    if (!keyboard && page==PAGE_UPDATE) { DrawUpdatePage(p); dirty=0; return; }
     if (!keyboard && IsWallpaperPage()) { DrawWallpaperPage(p); dirty = 0; return; }
     int game = gameplay && !page;
     if (keyboard) {
@@ -567,6 +572,7 @@ int CZUI_KeyboardHit(int x, int y, int keyboard)
 int CZUI_PanelTouch(int x, int y)
 {
     if (frontFocusVisible) { frontFocusVisible=0; dirty=1; }
+    if (page==PAGE_UPDATE) return UpdateTouch(x,y);
     if (IsWallpaperPage()) return WallpaperTouch(x,y);
     if (IsHandheldSettings()) return SettingsTouch(x,y);
     if (IsFrontPage() || page==PAGE_JOIN || page==PAGE_ADDRESS) return FrontTouch(x,y);
