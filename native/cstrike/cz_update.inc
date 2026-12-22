@@ -10,7 +10,7 @@ static int updateClosingOpacity;
 enum {
     TOAST_ENTER_MS=324, TOAST_EXIT_MS=295, TOAST_EXPAND_MS=319,
     TOAST_RESULT_MS=160, TOAST_REFILL_MS=145,
-    TOAST_NOTICE_MS=7000, TOAST_CURRENT_MS=2000, TOAST_UNIT=256,
+    TOAST_NOTICE_MS=7000, TOAST_AVAILABLE_MS=9000, TOAST_CURRENT_MS=3000, TOAST_UNIT=256,
     TOAST_FIELD_BITS=9, TOAST_FIELD_MASK=(1<<TOAST_FIELD_BITS)-1, TOAST_TIMER_STEPS=31
 };
 static char updateError[64], updateLatest[32];
@@ -86,7 +86,7 @@ static unsigned UpdateCountdown(u64 now)
 {
     if (updateToastClosing || !updateToastUntil || now>=updateToastUntil ||
         updateToastUntil-now<=TOAST_EXIT_MS) return 0;
-    unsigned duration=updateToastState==UP_CURRENT ? TOAST_CURRENT_MS : TOAST_NOTICE_MS;
+    unsigned duration=updateToastState==UP_CURRENT ? TOAST_CURRENT_MS : (updateToastState==UP_AVAILABLE ? TOAST_AVAILABLE_MS : TOAST_NOTICE_MS);
     u64 left=updateToastUntil-now-TOAST_EXIT_MS;
     return (unsigned)((left*TOAST_TIMER_STEPS+duration-1)/duration);
 }
@@ -229,7 +229,7 @@ static void UpdateFinish(void)
         }
         snprintf(updateLatest,sizeof(updateLatest),"%s",start);
         updateState=compare>0 ? UP_AVAILABLE : UP_CURRENT;
-        ShowUpdateToast(updateState,compare>0 ? TOAST_NOTICE_MS : TOAST_CURRENT_MS);
+        ShowUpdateToast(updateState,compare>0 ? TOAST_AVAILABLE_MS : TOAST_CURRENT_MS);
     }
 }
 
@@ -484,3 +484,4 @@ static void DrawUpdatePage(uint16_t *p)
         Label(p,x+(144-TextWidth(text))/2,213,132,text,PAPER);
     }
 }
+

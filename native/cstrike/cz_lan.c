@@ -19,7 +19,7 @@ static double deadline, nextSend, nextSweep;
 static int sweepIndex;
 static netadr_t target, approved;
 static int hasApproved;
-static unsigned char lobby[11];
+static unsigned char lobby[18];
 static int haveLobby, leaving;
 static char status[96] = "Same Wi-Fi network required";
 static char hostAddress[32];
@@ -30,7 +30,18 @@ const char *CZLAN_Identity(void) { return CZ_LAN_ID; }
 int CZLAN_Compatible(const char *s) { return s && !strcmp(s,CZ_LAN_ID); }
 int CZLAN_MapCount(void) { return sizeof(czMaps)/sizeof(czMaps[0]); }
 const char *CZLAN_MapName(int i) { return i>=0 && i<CZLAN_MapCount() ? czMaps[i].name : ""; }
-int CZLAN_MapBots(int i) { return i>=0 && i<CZLAN_MapCount() && czMaps[i].nav && FS_FileExists(va("maps/%s.nav",czMaps[i].name),true); }
+int CZLAN_MapBots(int i)
+{
+    if (i < 0 || i >= CZLAN_MapCount()) return 0;
+    file_t *nav = FS_Open(va("maps/%s.nav", czMaps[i].name), "rb", true);
+    if (!nav) return 0;
+    unsigned header[3];
+    int valid = FS_Read(nav, header, sizeof(header)) == sizeof(header);
+    FS_Close(nav);
+    if (!valid || header[0] != 0xFEEDFACE || header[1] < 4 || header[1] > 5)
+        return 0;
+    return FS_FileSize(va("maps/%s.bsp", czMaps[i].name), false) == header[2];
+}
 int CZLAN_PeerCount(void) { return peerCount; }
 const char *CZLAN_PeerMap(int i) { return i>=0 && i<peerCount ? peers[i].map : ""; }
 const char *CZLAN_PeerAddress(int i) { return i>=0 && i<peerCount ? peers[i].text : ""; }
@@ -52,21 +63,22 @@ int CZLAN_ParseAddress(const char *s, netadr_t *a)
     for (int i=0;i<4;++i) a->ip[i]=parts[i];
     a->port=BF_BigShort(27015); return 1;
 }
-int CZLAN_Start(int map, int teamSize, int level, int wifi)
+int CZLAN_Start(int map, int teamSize, int level, int wifi, int humanLimit)
 {
-    if (map<0 || map>=CZLAN_MapCount() || teamSize<1 || teamSize>3 || level < -2 || level>3) return 0;
+    if (map<0 || map>=CZLAN_MapCount() || teamSize<1 || teamSize>5 || humanLimit<2 || humanLimit>CZLAN_MAX_HUMANS || level < -2 || level>3) return 0;
     if (wifi && !NET_CZEnable(1)) { Status("Wi-Fi unavailable. Check system connection."); return 0; }
     if (!wifi) NET_CZDisable();
     snprintf(hostAddress,sizeof(hostAddress),"%s",wifi ? NET_CZIP() : "");
     CZLAN_Cancel(); hasApproved=0;haveLobby=leaving=0;
     int bots = level!=-1 && CZLAN_MapBots(map);
+    int slots=wifi && humanLimit>teamSize*2 ? humanLimit : teamSize*2;
     char command[512];
     snprintf(command,sizeof(command),"%smenu_connectionprogress localserver;wait;wait;wait;"
-        "deathmatch 1;coop 0;sv_lan 1;maxplayers %d;set cz_lan_match %d;set cz_fill_bots %d;"
+        "deathmatch 1;coop 0;sv_lan 1;maxplayers %d;set cz_lan_match %d;set cz_fill_bots %d;set cz_human_limit %d;set cz_team_target %d;"
         "set cz_bot_count %d;set cz_bot_level %d;set cz_bot_match %d;set cz_neutral_bots %d;bot_quota 0;"
         "sv_allowdownload 0;sv_allowupload 0;cl_allowdownload 0;latch;map %s\n",
-        SV_Active() ? "endgame;" : "",teamSize*2,wifi,bots,teamSize*2-1,level<0 ? 0 : level,bots,level==-2,czMaps[map].name);
-    CZDiag_Log("phase=match_setup wifi=%d map=%s slots=%d bots=%d difficulty=%d",wifi,czMaps[map].name,teamSize*2,bots,level);
+        SV_Active() ? "endgame;" : "",slots,wifi,bots,humanLimit,teamSize,teamSize*2-1,level<0 ? 0 : level,bots,level==-2,czMaps[map].name);
+    CZDiag_Log("phase=match_setup wifi=%d map=%s slots=%d bots=%d difficulty=%d",wifi,czMaps[map].name,slots,bots,level);
     Cbuf_AddText(command); return 1;
 }
 static void SendProbe(netadr_t address)
@@ -100,8 +112,11 @@ void CZLAN_Join(int i)
     char address[16]; snprintf(address,sizeof(address),"%u.%u.%u.%u",peers[i].address.ip[0],peers[i].address.ip[1],peers[i].address.ip[2],peers[i].address.ip[3]);
     CZLAN_JoinAddress(address);
 }
+#include "cz_nav_batch.inc"
+
 void CZLAN_Tick(void)
 {
+    if (CZNavBatchTick()) return;
     if (!scanning && !pendingJoin) return;
     if(scanning) {
         for(int i=0;i<peerCount;) {
@@ -180,15 +195,15 @@ int CZLAN_Approved(netadr_t a) { return hasApproved && NET_CompareAdr(a,approved
 
 void CZLAN_Host_f(void) {
  int map=-1; for(int i=0;i<CZLAN_MapCount();++i) if(!strcmp(CZLAN_MapName(i),Cmd_Argv(1)))map=i;
- CZLAN_Start(map,atoi(Cmd_Argv(2)),atoi(Cmd_Argv(3)),1);
+ CZLAN_Start(map,atoi(Cmd_Argv(2)),atoi(Cmd_Argv(3)),1,5);
 }
 void CZLAN_Join_f(void) { CZLAN_JoinAddress(Cmd_Argv(1)); }
 
 int CZLAN_LobbyMessage(const char *name,int size,void *data) {
- if(size!=11 || !data)return 0;
+ if(size!=sizeof(lobby) || !data)return 0;
  const unsigned char *p=data;
- if(p[0]!=1 || p[1]>1 || p[2]>1 || p[3]>1 || p[4]>1 || p[5]>6 || p[6]>p[5] || p[7]>1 || p[10]>1)return 0;
- if(!haveLobby || memcmp(lobby,p,11)){memcpy(lobby,p,11);CZUI_Refresh();}
+ if(p[0]!=2 || p[1]>1 || p[2]>1 || p[3]>1 || p[4]>1 || p[5]>32 || p[6]>p[5] || p[7]>1 || p[16]>1 || p[17]>1)return 0;
+ if(!haveLobby || memcmp(lobby,p,sizeof(lobby))){memcpy(lobby,p,sizeof(lobby));CZUI_Refresh();}
  haveLobby=1;return 1;
 }
 int CZLAN_InMatch(void){return haveLobby;}
@@ -196,11 +211,20 @@ int CZLAN_Waiting(void){return haveLobby && lobby[1];}
 int CZLAN_IsHost(void){return haveLobby && lobby[3];}
 int CZLAN_JoiningOpen(void){return haveLobby && lobby[2];}
 int CZLAN_Ready(void){return haveLobby && lobby[4];}
-int CZLAN_CanReady(void){return CZLAN_Waiting() && lobby[10];}
+int CZLAN_CanReady(void){return CZLAN_Waiting() && lobby[16];}
 int CZLAN_CanStart(void){return CZLAN_Waiting() && lobby[3] && lobby[7];}
 int CZLAN_Humans(void){return haveLobby ? lobby[5] : 0;}
 int CZLAN_Readies(void){return haveLobby ? lobby[6] : 0;}
-int CZLAN_PlayerReady(int index){return CZLAN_Waiting() && index>0 && index<=8 && (lobby[8]&(1<<(index-1))) ? !!(lobby[9]&(1<<(index-1))) : -1;}
+int CZLAN_PlayerReady(int index)
+{
+ if(!CZLAN_Waiting() || index<1 || index>32) return -1;
+ unsigned byte=(index-1)/8, mask=1u<<((index-1)%8);
+ return lobby[8+byte]&mask ? !!(lobby[12+byte]&mask) : -1;
+}
+int CZLAN_ShadowBoost(void)
+{
+ return haveLobby ? lobby[17] : Cvar_VariableInteger("cz_player_shadow_lift")!=0;
+}
 void CZLAN_ReadyToggle(void){if(CZLAN_CanReady())Cbuf_AddText("cmd cz_ready\n");}
 void CZLAN_StartReady(void){if(CZLAN_CanStart())Cbuf_AddText("cmd cz_start\n");}
 void CZLAN_JoiningToggle(void){if(CZLAN_IsHost())Cbuf_AddText("cmd cz_joining\n");}

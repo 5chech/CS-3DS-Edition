@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {parseNav} from './asset-audit.mjs';
 import {lanMaps} from './lan-assets.mjs';
 import {collectAssets,writePak,verifyPak} from './game-data-pak.mjs';
 const project=process.cwd(),root=path.resolve(process.argv[2]??'');
@@ -40,6 +41,32 @@ for (const marker of ['cs-0026', 'phase=client_entities_reserved', 'phase=client
     if (!binary.includes(Buffer.from(marker))) throw Error('Missing compiled CS marker: '+marker);
 }
 if(process.argv.includes('--audit-only'))process.exit(0);
+const generatedArg=process.argv.find(arg=>arg.startsWith('--generated-nav='));
+const generatedPack=generatedArg?.slice('--generated-nav='.length);
+if(generatedArg && (!generatedPack || !process.argv.includes('--executable-only')))
+ throw Error('Generated navigation requires --executable-only and a pack path');
+let generatedNavigation;
+if(generatedPack) {
+ const bytes=fs.readFileSync(generatedPack);
+ const entries=verifyPak(generatedPack);
+ const navManifest=JSON.parse(fs.readFileSync(path.join(path.dirname(generatedPack),'manifest.json'),'utf8'));
+ const sha=data=>createHash('sha256').update(data).digest('hex');
+ const expected=new Map(currentMaps.map(map=>[map.name,map.sha256]));
+ if(sha(bytes)!==navManifest.packSha256 || entries.length!==expected.size || navManifest.maps.length!==expected.size)
+  throw Error('The generated navigation pack must cover the full current map list');
+ for(const entry of entries) {
+  const name=/^maps\/([a-z0-9_]+)\.nav$/.exec(entry.name)?.[1];
+  const record=navManifest.maps.find(map=>map.map===name);
+  const nav=bytes.subarray(entry.offset,entry.offset+entry.bytes);
+  if(!expected.has(name) || !record || record.bspSha256!==expected.get(name) || record.navSha256!==sha(nav))
+   throw Error('Generated navigation identity differs for '+entry.name);
+  const bspSize=fs.statSync(path.join('Half-Life/cstrike/maps',name+'.bsp')).size;
+  if(!parseNav(nav,bspSize).bspSizeMatches)throw Error('Generated navigation header differs for '+entry.name);
+  expected.delete(name);
+ }
+ generatedNavigation={bytes, entries, manifest:navManifest};
+}
+
 const stamp=new Date().toISOString().replaceAll(/[:.]/g,'-'),staging=path.join(root,'cs-delivery-'+stamp);
 const data=path.join(staging,'game-data/3ds/cz3ds/runtime/cstrike'),app=path.join(staging,'sd-card/3ds/cz3ds');fs.mkdirSync(data,{recursive:true});fs.mkdirSync(app,{recursive:true});
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -69,20 +96,31 @@ for(const f of fs.readdirSync('Half-Life/cstrike'))if(/\.wad$/i.test(f)){fs.copy
 fs.copyFileSync('Half-Life/cstrike/liblist.gam',path.join(data,'liblist.gam'));
 for(const f of ['cz3ds.cfg','valve.rc'])fs.copyFileSync(path.join('native/cstrike',f),path.join(data,f));
 gameDataMiB=(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>sum+fs.statSync(path.join(data,f.name)).size,0))/1048576;
-} else {
+} else if(!generatedNavigation) {
  const previous='dist/cstrike-2026-12-01T11-10-10-771Z';
  const original=fs.readFileSync(path.join(previous,'game-data-manifest.json'));
  fs.writeFileSync(path.join(staging,'required-game-data-manifest.json'),original);
  dataRequirement={sourceBuild:previous,assetManifestSha256:hash(original),note:'Reuse the previously uploaded cstrike and valve folders. No game-data changes in cs-0026.'};
 }
 
-const compatibleMaps=lanMaps().filter(m=>m.nav);
-const botFiles=['BotProfile.db','BotChatter.db',...compatibleMaps.map(m=>'maps/'+m.name+'.nav')];
-const botPak=path.join(data,'cz-bots.pak');
-const botEntries=writePak(botFiles.map(relative=>({relative,full:path.resolve('Half-Life/czero',relative)})),botPak);
-verifyPak(botPak);
+let botEntries, botPak;
+if(generatedNavigation) {
+ const runtime=path.join(app,'runtime/cstrike');
+ fs.mkdirSync(runtime,{recursive:true});
+ botPak=path.join(runtime,'cz-generated-nav.pak');
+ fs.writeFileSync(botPak,generatedNavigation.bytes,{flag:'wx'});
+ fs.writeFileSync(path.join(staging,'generated-nav-manifest.json'),JSON.stringify(generatedNavigation.manifest,null,2)+'\n');
+ botEntries=generatedNavigation.entries;
+ dataRequirement={note:'Copy the loose Steam Counter-Strike cstrike and valve folders into the app runtime folder. The included generated navigation is loaded automatically.'};
+} else {
+ const compatibleMaps=lanMaps().filter(m=>m.nav);
+ const botFiles=['BotProfile.db','BotChatter.db',...compatibleMaps.map(m=>'maps/'+m.name+'.nav')];
+ botPak=path.join(data,'cz-bots.pak');
+ botEntries=writePak(botFiles.map(relative=>({relative,full:path.resolve('Half-Life/czero',relative)})),botPak);
+ verifyPak(botPak);
+ if (dataRequirement) dataRequirement.note='Reuse cstrike and valve. Add the small local cz-bots.pak for matching navigation on the installed maps.';
+}
 gameDataMiB+=fs.statSync(botPak).size/1048576;
-if (dataRequirement) dataRequirement.note='Reuse cstrike and valve. Add the small local cz-bots.pak for matching navigation on the installed maps.';
 
 const configFiles=['tools/configure-lobby.mjs','tools/configure-polish.mjs','tools/configure-match.mjs','tools/lan-assets.mjs','tools/configure-lan.mjs','tools/prepare-cstrike.mjs','tools/configure-cstrike.mjs','tools/build-cstrike.ps1','tools/namespace-cstrike.mjs','tools/check-cstrike-abi.mjs','tools/publish-cstrike.mjs',...fs.readdirSync('native/cstrike').map(f=>'native/cstrike/'+f)];
 const compiler=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-gcc.exe',['--version'],{encoding:'utf8'});

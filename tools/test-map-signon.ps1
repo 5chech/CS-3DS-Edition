@@ -6,11 +6,13 @@ param(
     [switch]$ExerciseMatch,
     [switch]$TraceSpawns,
     [switch]$ExerciseBot,
-    [ValidateSet(1,3,5)][int]$BotCount = 1,
+    [switch]$ExerciseFactionMenu,
+    [ValidateSet(1,3,5,7,9)][int]$BotCount = 1,
     [ValidateRange(0,3)][int]$BotDifficulty = 0,
     [string]$ThenMap,
     [string[]]$FollowMaps = @(),
     [switch]$RecreateServer,
+    [ValidateSet(1,3,5,7,9)][int]$FollowBotCount,
     [switch]$FastOffline,
     [int]$TimeoutSeconds = 900
 )
@@ -24,6 +26,7 @@ if ($ThenMap -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or $ThenMap -notmatch 
     throw 'A two-map session needs one starting map, -ExerciseMatch, and a valid second map.'
 }
 if ($ExerciseBot -and (!$ExerciseMatch -or $Maps.Count -lt 1)) { throw 'Bot checks require match mode.' }
+if ($FollowBotCount -and (!$RecreateServer -or !$ExerciseBot)) { throw "FollowBotCount requires a recreated bot match." }
 if ($RecreateServer -and !$FollowMaps.Count) { throw "RecreateServer requires a map sequence." }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = (Resolve-Path (Join-Path $project 'build')).Path + '\'
@@ -68,9 +71,9 @@ try {
             $scriptLines += 'alias cz_finish "echo CZMAP_MATCH_END;quit"'
             if ($FollowMaps.Count) {
                 $scriptLines += 'alias cz_last "echo CZMAP_MATCH_END;quit"'
-                $players = if ($ExerciseBot) { $BotCount+1 } else { 2 }
+                $players = if ($FollowBotCount) { $FollowBotCount+1 } elseif ($ExerciseBot) { $BotCount+1 } else { 2 }
                 $change = if ($RecreateServer) { "endgame;menu_connectionprogress localserver;wait;wait;wait;maxplayers $players;latch;map " } else { 'map ' }
-                $botSetup = if ($ExerciseBot) { 'set cz_bot_match 1;' } else { '' }
+                $botSetup = if ($FollowBotCount) { "set cz_bot_count $FollowBotCount;set cz_team_target $(($FollowBotCount+1)/2);set cz_bot_match 1;" } elseif ($ExerciseBot) { 'set cz_bot_match 1;' } else { '' }
                 for ($step=0; $step -lt $FollowMaps.Count; $step++) {
                     $next = if ($step+1 -eq $FollowMaps.Count) { 'cz_last' } else { "cz_stage$($step+1)" }
                     $scriptLines += ('alias cz_stage'+$step+' "echo CZMAP_STAGE'+$step+';alias cz_finish '+$next+';set cz_test_match 1;'+$botSetup+$change+$FollowMaps[$step]+'"')
@@ -81,11 +84,14 @@ try {
         }
         if ($ExerciseBot) {
             $scriptLines += 'set cz_bot_match 1'
-            $scriptLines += "maxplayers $($BotCount+1);latch;set cz_bot_count $BotCount;set cz_bot_level $BotDifficulty"
+            $scriptLines += "maxplayers $($BotCount+1);latch;set cz_bot_count $BotCount;set cz_bot_level $BotDifficulty;set cz_fill_bots 1;set cz_team_target $(($BotCount+1)/2)"
             $scriptLines += 'alias cz_patrol "cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle;cz_settle"'
             $botMatch = 'alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;+attack;cz_pause;-attack;+forward;cz_patrol;-forward;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_patrol;cz_finish"'
             $scriptLines += $botMatch
 
+        }
+        if ($ExerciseFactionMenu) {
+            $scriptLines += 'set _vgui_menus 1'
         }
         $scriptLines += "map $map"
         [IO.File]::WriteAllLines($cfg,$scriptLines)
@@ -129,9 +135,8 @@ try {
                                 $status = 'bot_incomplete'
                                 if (@($sessions | Where-Object {
                                     $_ -notmatch 'phase=bot_navigation areas=[1-9]' -or
-                                    $_ -notmatch 'phase=bot_joined team=1' -or
-                                    $_ -notmatch 'phase=bot_move'
-                                }).Count -eq 0) { $status = 'bot_moving' }
+                                    $_ -notmatch 'phase=bot_joined team=1'
+                                }).Count -eq 0 -and $phases -match 'phase=bot_move') { $status = 'bot_moving' }
 
                             }
                         }
@@ -151,6 +156,10 @@ try {
             if (Test-Path -LiteralPath $emuLog) {
                 Copy-Item -LiteralPath $emuLog -Destination ($reportPath + '.' + $map + '.emulator.log')
             }
+        }
+        if ($ExerciseFactionMenu -and $status -eq 'bot_moving' -and
+            !(Select-String -LiteralPath $phasePath -SimpleMatch 'phase=bottom_faction_menu' -Quiet)) {
+            $status = 'faction_menu_missing'
         }
         $entry = [ordered]@{map=$map;then=$FollowMaps;recreate=[bool]$RecreateServer;fastOffline=[bool]$FastOffline;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;botAttack=$botFired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
         $entry | ConvertTo-Json -Compress | Add-Content -LiteralPath $reportPath

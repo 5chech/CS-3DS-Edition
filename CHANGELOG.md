@@ -2,6 +2,13 @@
 
 Only selected beta milestones are listed. The Git history retains source changes between them.
 
+## 0.30.0-beta — 22 December 2026
+
+- Added bot navigation, improved bot behavior and adaptive difficulty.
+- Expanded match setup, scoreboard and local Wi-Fi support.
+- Added Auto-buy profiles, player-name setup and recent maps.
+- Improved controls, accessibility settings and menu navigation.
+- Improved map loading, memory handling and frame pacing.
 ## 0.29.0-beta — 14 December 2026
 
 - Reduced map loading times with faster game-file lookup and audio packing. Dust II and Inferno loaded around 19 seconds faster in testing.

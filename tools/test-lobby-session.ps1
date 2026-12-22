@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable,[string]$Map='de_dust2',[ValidateRange(1,3)][int]$TeamSize=3,[ValidateSet(1,2)][int]$JoinTeam=1,[int]$Difficulty=0,[Parameter(Mandatory)][string]$Report)
+param([Parameter(Mandatory)][string]$Executable,[string]$Map='de_dust2',[ValidateRange(1,5)][int]$TeamSize=3,[ValidateSet(1,2)][int]$JoinTeam=1,[int]$Difficulty=0,[Parameter(Mandatory)][string]$Report)
 $ErrorActionPreference='Stop'
 $project=(Get-Location).Path
 $root=(Resolve-Path build/lan-validation).Path
@@ -27,7 +27,7 @@ function Send-Packet([string]$message) {
  }finally{$udp.Dispose()}
 }
 function Host-Command([string]$message){try{$null=Send-Packet "rcon $pass $message"}catch{}}
-function Wait-For([scriptblock]$condition,[string]$description,[int]$seconds=900){
+function Wait-For([scriptblock]$condition,[string]$description,[int]$seconds=100){
  $timer=[Diagnostics.Stopwatch]::StartNew()
  while($timer.Elapsed.TotalSeconds -lt $seconds){
   foreach($r in @('host','join')){if((Phase $r) -match 'phase=(fatal_error|allocation_failed|gpu_allocation_failed)' -or (Phase $r) -match 'message=Wi-Fi unavailable'){throw "$r runtime/network initialization failure"}}
@@ -77,7 +77,7 @@ try{
    Wait-For {([regex]::Matches((Phase host),'phase=lobby_joining open=1')).Count -eq 1} 'reopen joining'
   }
  }
- Wait-For {(Phase host) -match 'phase=lobby_ready player=[2-6] ready=1'} 'remote ready'
+ Wait-For {(Phase host) -match 'phase=lobby_ready player=(?:[2-9]|[12][0-9]|3[0-2]) ready=1'} 'remote ready'
  if((Phase host) -match 'phase=lobby_started' -or ([regex]::Matches((Phase host),'phase=lobby_joining open=0')).Count -ne 1){throw 'Client changed host-only state'}
  Host-Command 'cmd cz_ready';Host-Command 'cmd cz_start'
  Wait-For {(Phase host) -match 'phase=lobby_ready player=1 ready=0'} 'host unready'

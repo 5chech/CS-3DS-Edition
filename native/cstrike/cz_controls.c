@@ -26,7 +26,7 @@ static ButtonBinding buttons[CZCS_BUTTON_COUNT] = {
     {"ZL", "cz_key_zl", 8, 6}, {"ZR", "cz_key_zr", 9, 7},
     {"Up", "cz_key_up", 2, 8}, {"Down", "cz_key_down", 4, 9}
 };
-static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin, *reports, *autoUpdateCheck;
+static convar_t *profile, *hudSize, *radarSize, *showFPS, *autoJoin, *ipPrefix, *reports, *autoUpdateCheck;
 static int switchingModel, switching;
 static double switchingUntil;
 
@@ -39,6 +39,14 @@ static convar_t *movementScale, *lookScale, *wallpaper;
 
 void CZCS_RegisterSettings(void)
 {
+    Cvar_Get("cz_adaptive_bots", "1", CVAR_ARCHIVE, "Adjust bot aim in co-op and offline below Expert");
+    Cvar_Get("cz_player_shadow_lift", "1", CVAR_ARCHIVE, "Make player models easier to see in deep shadow");
+    Cvar_Get("cz_recent_maps", "", CVAR_ARCHIVE, "Last six played handheld maps");
+    Cvar_Get("cz_autobuy_preset", "0", CVAR_ARCHIVE, "Handheld auto-buy preset");
+    Cvar_Get("cz_autobuy_weapon", "0", CVAR_ARCHIVE, "Custom auto-buy weapon category");
+    Cvar_Get("cz_autobuy_items", "3", CVAR_ARCHIVE, "Custom auto-buy supplies");
+    Cvar_Get("cz_autobuy_order", "0", CVAR_ARCHIVE, "Custom auto-buy priority order");
+    Cvar_Get("cz_name_set", "0", CVAR_ARCHIVE, "Whether a player name has been chosen");
     movementScale = Cvar_Get("cz_move_sensitivity", "1", CVAR_ARCHIVE, "Circle Pad movement sensitivity");
     lookScale = Cvar_Get("cz_look_sensitivity", "1", CVAR_ARCHIVE, "C-Stick look sensitivity");
     wallpaper = Cvar_Get("cz_wallpaper", "4", CVAR_ARCHIVE, "Handheld menu wallpaper");
@@ -46,6 +54,7 @@ void CZCS_RegisterSettings(void)
     hudSize = Cvar_Get("cz_hud_size", "0.600", CVAR_ARCHIVE, "Handheld HUD size");
     radarSize = Cvar_Get("cz_radar_size", "0.500", CVAR_ARCHIVE, "Handheld radar size");
     showFPS = Cvar_Get("cz_show_fps", "1", CVAR_ARCHIVE, "Handheld FPS overlay");
+    ipPrefix = Cvar_Get("cz_prefill_ip", "1", CVAR_ARCHIVE, "Prefill the private IPv4 prefix in manual join");
     autoJoin = Cvar_Get("cz_auto_join", "0", CVAR_ARCHIVE, "Auto-join compatible hosts while browsing Wi-Fi games");
     reports = Cvar_Get("cz_reports", "1", CVAR_ARCHIVE, "Enable the handheld report shortcut");
     autoUpdateCheck = Cvar_Get("cz_auto_update_check", "1", CVAR_ARCHIVE, "Automatically check for updates when the update service is available");
@@ -139,8 +148,9 @@ void CZCS_ResetSettings(void)
 {
     static const char *const names[]={
         "cz_move_sensitivity","cz_look_sensitivity","cz_wallpaper","cz_custom_controls",
-        "cz_hud_size","cz_radar_size","cz_show_fps","cz_auto_join","cz_reports",
-        "cz_auto_update_check","gamma"
+        "cz_hud_size","cz_radar_size","cz_show_fps","cz_auto_join","cz_prefill_ip","cz_reports",
+        "cz_auto_update_check","cz_adaptive_bots","cz_player_shadow_lift","gamma",
+        "cz_autobuy_preset","cz_autobuy_weapon","cz_autobuy_items","cz_autobuy_order"
     };
     for (unsigned i=0; i<sizeof(names)/sizeof(names[0]); ++i)
         Cvar_Reset(names[i]);
@@ -151,6 +161,8 @@ void CZCS_ResetSettings(void)
     Host_WriteConfig();
 }
 
+int CZCS_PrefillIP(void) { return ipPrefix && ipPrefix->integer != 0; }
+void CZCS_TogglePrefillIP(void) { Cvar_SetFloat("cz_prefill_ip", !CZCS_PrefillIP()); }
 int CZCS_AutoJoin(void) { return autoJoin && autoJoin->integer!=0; }
 void CZCS_ToggleAutoJoin(void) { Cvar_SetFloat("cz_auto_join",!CZCS_AutoJoin()); }
 int CZCS_AutoUpdateCheck(void) { return !autoUpdateCheck || autoUpdateCheck->integer!=0; }

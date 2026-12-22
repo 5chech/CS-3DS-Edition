@@ -14,6 +14,8 @@ void CZCS_SetWallpaper(int value);
 float CZCS_RadarScale(void);
 float CZCS_HUDSize(void);
 int CZCS_ShowFPS(void);
+int CZCS_PrefillIP(void);
+void CZCS_TogglePrefillIP(void);
 int CZCS_AutoJoin(void);
 void CZCS_ToggleAutoJoin(void);
 int CZCS_AutoUpdateCheck(void);

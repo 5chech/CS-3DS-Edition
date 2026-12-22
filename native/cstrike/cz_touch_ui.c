@@ -1,4 +1,5 @@
 #include "common.h"
+#include "keydefs.h"
 #include "mathlib.h"
 #include <3ds.h>
 #include <curl/curl.h>
@@ -29,23 +30,29 @@
 #define NOT_READY RGB8_to_565(237,102,88)
 #define DIM RGB8_to_565(147,145,124)
 
-enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP, PAGE_UPDATE, PAGE_RESET_SETTINGS };
+enum { PAGE_MAIN, PAGE_DISPLAY, PAGE_CONTROLS, PAGE_QUIT, PAGE_JOIN, PAGE_ADDRESS, PAGE_TEAM, PAGE_NOTICE, PAGE_NETWORK, PAGE_REPORT_PICK, PAGE_REPORT_ACTIVE, PAGE_REPORT_QR, PAGE_MODES, PAGE_MAPS, PAGE_SETUP, PAGE_EXIT_APP, PAGE_SENSITIVITY, PAGE_WALLPAPER, PAGE_WALL_FILES, PAGE_WALL_CREDITS, PAGE_WALL_DETAIL, PAGE_WALL_HELP, PAGE_UPDATE, PAGE_RESET_SETTINGS, PAGE_ASSISTS, PAGE_ASSIST_HELP, PAGE_PLAYER_LIMIT, PAGE_PLAYER_NAME, PAGE_AUTOBUY, PAGE_AUTOBUY_CUSTOM };
 static int page;
 static char notice[96];
 static int optionsDown;
 static double optionsSince, debugUntil;
 
 static int dirty = 1;
-static int gameplay;
+static int gameplay, canScope;
 static char loading[96];
 static int audioCacheProgress = -1;
 static int menuSlots;
 static int buyMenu;
 static int blanked;
 static int backlightOff;
-static int teamSize = 1, difficulty, wifiHost, selectedMap = -1;
+static void OpenPlayerName(int origin);
+enum { DEFAULT_TEAM_SIZE = 4 };
+static int teamSize = DEFAULT_TEAM_SIZE, difficulty, wifiHost, selectedMap = -1;
 static char joinAddress[16];
 void CZUI_Refresh(void) { dirty=1; }
+int CZUI_CanPrepareNavigation(void)
+{
+    return page == PAGE_MAIN && !gameplay && !loading[0];
+}
 static const char *reportTypes[]={"Network","Graphics","Performance","Bots","Audio"};
 int CZUI_ReportChord(unsigned down, unsigned held)
 {
@@ -65,24 +72,24 @@ static int MapIndex(void) {
  if(selectedMap<0) { selectedMap=0; for(int i=0;i<CZLAN_MapCount();++i) if(!strcmp(CZLAN_MapName(i),"de_dust2"))selectedMap=i; }
  return selectedMap;
 }
-typedef struct { char name[33]; int kills, deaths, ping, team, index; } Score;
+typedef struct { char name[33]; int kills, deaths, ping, team, index, dead, local; } Score;
 static Score scores[32], pending[32];
 static int scoreCount, pendingCount, scorePage;
 void CZUI_ScoreBegin(void) { pendingCount = 0; }
-void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team)
+void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team, int dead, int local)
 {
     if (!name || !name[0] || pendingCount >= 32) return;
     Score *s = &pending[pendingCount++];
     memset(s, 0, sizeof(*s));
     snprintf(s->name, sizeof(s->name), "%.32s", name);
-    s->index=index; s->kills = kills; s->deaths = deaths; s->ping = ping; s->team = team;
+    s->index=index; s->kills = kills; s->deaths = deaths; s->ping = ping; s->team = team; s->dead = dead; s->local = local;
 }
 void CZUI_ScoreEnd(void)
 {
     if (scoreCount != pendingCount || memcmp(scores, pending, pendingCount * sizeof(Score))) {
         memcpy(scores, pending, pendingCount * sizeof(Score));
         scoreCount = pendingCount;
-        if(scorePage*6>=scoreCount)scorePage=0;
+        if(scorePage*10>=scoreCount)scorePage=0;
         dirty = 1;
     }
 }
@@ -113,8 +120,18 @@ void CZUI_SetContext(int context)
 {
     int active = context == 1;
     if (gameplay != active) { CZUI_Wake(); gameplay = active; page = notice[0] ? PAGE_NOTICE : PAGE_MAIN; dirty = 1; }
-    if (context != 2 && loading[0]) { loading[0] = 0; dirty = 1; }
-    if (!active) CZUI_ClearMenu();
+    if (context != 2 && loading[0]) {
+        CZDiag_Log("phase=ui_ready context=%d",context);
+        loading[0] = 0;
+        dirty = 1;
+    }
+    if (!active) { canScope=0; CZUI_ClearMenu(); }
+    static int namePrompted;
+    if (!namePrompted && context==0 && page==PAGE_MAIN && !loading[0] &&
+        Cvar_FindVar("cz_name_set") && !FS_FileExists("cz-test-mode.flag",true)) {
+        namePrompted=1;
+        if (!Cvar_VariableInteger("cz_name_set")) OpenPlayerName(PAGE_MAIN);
+    }
 }
 int CZUI_Gameplay(void) { return gameplay; }
 void CZUI_Notice(const char *message) {
@@ -218,6 +235,8 @@ void CZUI_SetMenu(int slots, const char *text, int isBuy)
     menuSlots = slots;
     memcpy(menuText, clipped, strlen(clipped) + 1);
     ParseMenu();
+    if (!strcmp(title, "Choose your faction"))
+        CZDiag_Log("phase=bottom_faction_menu slots=%d", slots);
     buyMenu = isBuy;
     CZUI_Wake();
     dirty = 1;
@@ -357,6 +376,7 @@ static int Hit(int x,int y,int left,int top,int w,int h);
 #include "cz_front_menu.inc"
 #include "cz_update.inc"
 #include "cz_settings.inc"
+static int CZUI_AutoBuy(void);
 #include "cz_wallpaper.inc"
 
 static void DrawJoin(uint16_t *p)
@@ -399,7 +419,19 @@ static void DrawJoin(uint16_t *p)
 
 void CZUI_Draw(uint16_t *p, int keyboard)
 {
-    if (wallKeyboard != keyboard) { wallKeyboard = keyboard; wallTopPage = -1; }
+    const char *navigation = CZNavBatchLabel();
+    if (navigation) {
+        Rect(p,0,0,320,240,INK);
+        Heading(p,"Preparing bots",0);
+        Label(p,14,75,292,navigation,PAPER);
+        Label(p,14,106,292,CZNavBatchStage(),AMBER);
+        Label(p,14,140,292,"Completed maps are saved.",DIM);
+        Button(p,12,190,296,36,"Continue later",1,0);
+        dirty=0;
+        return;
+    }
+    const int showingKeys=keyboard || (nameEditing && page==PAGE_PLAYER_NAME);
+    if (wallKeyboard != showingKeys) { wallKeyboard = showingKeys; wallTopPage = -1; }
     if (blanked) {
         Rect(p,0,0,320,240,0);
         dirty = 0;
@@ -439,6 +471,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
     if (!keyboard && page==PAGE_UPDATE) { DrawUpdatePage(p); dirty=0; return; }
     if (!keyboard && IsWallpaperPage()) { DrawWallpaperPage(p); dirty = 0; return; }
     int game = gameplay && !page;
+    if (nameEditing && page==PAGE_PLAYER_NAME) { DrawNameKeyboard(p); dirty=0; return; }
     if (keyboard) {
         Rect(p,0,0,320,59,INK);
         if (!gameplay && page == PAGE_MAIN) {
@@ -476,9 +509,9 @@ void CZUI_Draw(uint16_t *p, int keyboard)
     } else if (game && (!menuSlots || keyboard)) {
         int waiting=CZLAN_Waiting(), height=waiting ? 142 : 177;
         Frame(p,4,2,312,height,PANEL,BRASS,BRASS);
-        FitLabel(p,12,10,scoreCount>6 ? 120 : 212,CZLAN_HostAddress()[0] ? CZLAN_HostAddress() : "SCOREBOARD",AMBER);
+        FitLabel(p,12,10,scoreCount>10 ? 120 : 212,CZLAN_HostAddress()[0] ? CZLAN_HostAddress() : "SCOREBOARD",AMBER);
         Label(p,235,10,18,"K",DIM);Label(p,260,10,18,"D",DIM);Label(p,283,10,29,"PING",DIM);
-        if(scoreCount>6){char pages[24];snprintf(pages,sizeof(pages),"%d / %d >",scorePage+1,(scoreCount+5)/6);Button(p,136,4,84,20,pages,1,0);}
+        if(scoreCount>10){char pages[24];snprintf(pages,sizeof(pages),"%d / %d >",scorePage+1,(scoreCount+9)/10);Button(p,136,4,84,20,pages,1,0);}
         if(waiting) {
             char text[64];
             if(!CZLAN_CanReady())snprintf(text,sizeof(text),"Choose a team and faction");
@@ -488,14 +521,14 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         }
         Rect(p,10,waiting ? 44 : 26,300,1,BRASS);
         int row=0, seen=0;
-        for(int team=2;team>=0;--team)for(int i=0;i<scoreCount && row<6;++i) {
+        for(int team=2;team>=0;--team)for(int i=0;i<scoreCount && row<10;++i) {
             const Score *s=&scores[i];if((s->team==1 || s->team==2 ? s->team : 0)!=team)continue;
-            if(seen++<scorePage*6)continue;
-            int y=(waiting ? 53 : 37)+row++*(waiting ? 14 : 22);
+            if(seen++<scorePage*10)continue;
+            int y=(waiting ? 48 : 32)+row++*(waiting ? 9 : 14);
             char value[16];int ready=CZLAN_PlayerReady(s->index);
             Label(p,12,y,18,team==2 ? "CT" : team==1 ? "T" : "-",team==2 ? PAPER : team==1 ? AMBER : DIM);
             if(team && ready>=0)Rect(p,35,y+1,4,6,ready ? READY : NOT_READY);
-            FitLabel(p,44,y,181,s->name,PAPER);
+            FitLabel(p,44,y,181,s->name,s->local ? GOLD : s->dead ? DIM : PAPER);
             snprintf(value,sizeof(value),"%d",s->kills);FitLabel(p,235,y,21,value,PAPER);
             snprintf(value,sizeof(value),"%d",s->deaths);FitLabel(p,260,y,18,value,PAPER);
             snprintf(value,sizeof(value),"%d",s->ping);FitLabel(p,283,y,29,value,DIM);
@@ -509,7 +542,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
         }
     } else if (game) {
         Heading(p,title,1);
-        if (buyMenu) Button(p,213,2,103,21,"Auto-buy",1,0);
+        if (buyMenu) Button(p,213,2,103,21,"A Auto-buy",1,0);
         for (int index=0;index<10;index++) {
             int i = MenuSlotAt(index);
             if (i < 0) break;
@@ -587,8 +620,31 @@ int CZUI_KeyboardHit(int x, int y, int keyboard)
     return Hit(x,y,keyboard ? 220 : 109,214,keyboard ? 88 : 101,25);
 }
 
+void CZUI_SetScopeWeapon(int capable)
+{
+    canScope=capable;
+}
+
+void CZUI_ScopeTap(void)
+{
+    if (gameplay && page==PAGE_MAIN && !menuSlots && canScope)
+        Cbuf_AddText("+attack2 300;wait;-attack2 300\n");
+}
+
+static int CZUI_AutoBuy(void)
+{
+    if (!gameplay || page!=PAGE_MAIN || !buyMenu) return 0;
+    QueueAutoBuy();
+    CZUI_ClearMenu();
+    return 1;
+}
+
 int CZUI_PanelTouch(int x, int y)
 {
+    if (CZNavBatchLabel()) {
+        if (Hit(x,y,12,190,296,36)) CZNavBatchCancel();
+        return 1;
+    }
     if (frontFocusVisible) { frontFocusVisible=0; dirty=1; }
     if (page==PAGE_UPDATE) return UpdateTouch(x,y);
     if (IsWallpaperPage()) return WallpaperTouch(x,y);
@@ -628,12 +684,10 @@ int CZUI_PanelTouch(int x, int y)
         return 1;
     }
     if (!page) {
-        if(gameplay && scoreCount>6 && !menuSlots && Hit(x,y,136,4,84,20)){scorePage=(scorePage+1)%((scoreCount+5)/6);dirty=1;return 1;}
+        if(gameplay && scoreCount>10 && !menuSlots && Hit(x,y,136,4,84,20)){scorePage=(scorePage+1)%((scoreCount+9)/10);dirty=1;return 1;}
         if (gameplay && Hit(x,y,215,214,101,25)) { Blank(); return 1; }
         if (gameplay && buyMenu && Hit(x,y,213,2,103,21)) {
-            Cbuf_AddText("slot10;autobuy\n");
-            CZUI_ClearMenu();
-            return 1;
+            return CZUI_AutoBuy();
         }
         if(gameplay && Hit(x,y,4,184,100,25)) {CZUI_ClearMenu();page=PAGE_TEAM;dirty=1;return 1;}
         if(gameplay && Hit(x,y,109,184,101,25)){CZLAN_JoiningToggle();return 1;}
@@ -660,7 +714,8 @@ void CZUI_Touch(int x, int y)
     }
     if (index < 0 || !(menuSlots & (1 << index))) return;
     char command[24];
-    snprintf(command, sizeof(command), "slot%d\n", index + 1);
+    const char *select = !strcmp(title, "Choose your faction") ? "joinclass " : "slot";
+    snprintf(command, sizeof(command), "%s%d\n", select, index + 1);
     Cbuf_AddText(command);
     CZDiag_Log("phase=bottom_menu_select slot=%d", index + 1);
     CZUI_ClearMenu();
@@ -676,9 +731,9 @@ void CZUI_Present(int keyboard,int shift) {
  while(gspIsPresentPending(GFX_BOTTOM))gspWaitForVBlank();
  uint16_t *pixels=(uint16_t*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
  if(!pixels)return;
- if(keyboard)memcpy(pixels,keyboardOverlay_bin,320*240*2);
+ if(keyboard && !NameEditorOpen())memcpy(pixels,keyboardOverlay_bin,320*240*2);
  CZUI_Draw(pixels,keyboard);
- if(keyboard && shift)Rect(pixels,20,152,3,3,READY);
+ if(keyboard && shift && !NameEditorOpen())Rect(pixels,20,152,3,3,READY);
  GSPGPU_FlushDataCache(pixels,320*240*2);
  gfxScreenSwapBuffers(GFX_BOTTOM,false);
  // A later redraw waits only if this queued flip has not completed.

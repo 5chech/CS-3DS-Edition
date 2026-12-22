@@ -526,7 +526,6 @@ edit(input, 'case KEY_DLEFT: return K_LEFTARROW;', 'case KEY_DLEFT:\n\t\tcase KE
 edit(input, 'case KEY_DRIGHT: return K_RIGHTARROW;', 'case KEY_DRIGHT:\n\t\tcase KEY_R:\n\t\tcase KEY_ZR: return K_RIGHTARROW;');
 edit(input, 'return btnmap[index].key;\n}', `if (cls.key_dest == key_game)
 	{
-		if (btnmap[index].btn == KEY_A) return K_MOUSE1;
 		if (btnmap[index].btn == KEY_DUP) return 'r';
 		if (btnmap[index].btn == KEY_DDOWN) return K_MOUSE2;
 	}
@@ -849,6 +848,7 @@ edit('regamelite/dlls/doors.cpp', 'assert (("rotating door start/end positions a
     '/* A stationary rotating door is valid, e.g. the locked doors on cs_siege. */');
 
 // Large studio input files are temporary while their retained cache is built.
+if (!fs.readFileSync(path.join(root,'Xash3DS/engine/common/filesystem.c'),'utf8').includes('buf = CZMem_AllocModelInput('))
 edit('Xash3DS/engine/common/filesystem.c', "\t\treturn buf;\n\t}\n\n\t// Try to load\n\tfilesize = file->real_length;\n\tbuf = (byte *)Mem_Alloc( fs_mempool, filesize + 1 );",
 `		return buf;
 	}
@@ -908,8 +908,641 @@ edit(botManager, 'void CCSBotManager::ServerActivate()\n{', `void CCSBotManager:
 	}`);
 edit(botManager, '\tValidateMapData();\n\tRestartRound();',
     '\tif (cv_bot_quota.value > 0) ValidateMapData();\n\tRestartRound();');
+edit(botManager, 'bool CCSBotManager::BotAddCommand(BotProfileTeamType team, bool isFromConsole)', 'static bool czLearnRequested;\n\nbool CCSBotManager::BotAddCommand(BotProfileTeamType team, bool isFromConsole)');
+edit(botManager, '\t// create the bot\n\tif (AddBot(profile, team))', `    const bool previousLearnRequest = czLearnRequested;
+    char nav[96];
+    Q_snprintf(nav, sizeof(nav), "maps/%s.nav", STRING(gpGlobals->mapname));
+    czLearnRequested = isFromConsole && !CVAR_GET_FLOAT("cz_lan_match") && GET_FILE_SIZE(nav) <= 0;
+    const bool added = AddBot(profile, team);
+    czLearnRequested = previousLearnRequest;
+    if (added)`);
 edit(botManager, 'bool CCSBotManager::AddBot(const BotProfile *profile, BotProfileTeamType team)\n{\n\tif (!g_bEnableCSBot)\n\t\treturn false;',
-    'bool CCSBotManager::AddBot(const BotProfile *profile, BotProfileTeamType team)\n{\n\tif (!g_bEnableCSBot)\n\t\treturn false;\n\n\tTheCSBots()->ValidateMapData();\n\tif (!TheNavAreaList.Count()) {\n\t\tCVAR_SET_FLOAT("bot_quota", 0);\n\t\tCONSOLE_ECHO("Bot unavailable: this map needs matching navigation data.\\n");\n\t\treturn false;\n\t}');
+    'bool CCSBotManager::AddBot(const BotProfile *profile, BotProfileTeamType team)\n{\n\tif (!g_bEnableCSBot)\n\t\treturn false;\n\n\tTheCSBots()->ValidateMapData();\n\tif (!TheNavAreaList.Count() && !czLearnRequested) {\n\t\tCVAR_SET_FLOAT("bot_quota", 0);\n\t\tCONSOLE_ECHO("Bot unavailable: this map needs matching navigation data.\\n");\n\t\treturn false;\n\t}');
+// Keep the original merge order, but return to the frame loop between slices.
+const navArea = 'regamelite/game_shared/bot/nav_area.cpp';
+const navAreaHeader = 'regamelite/game_shared/bot/nav_area.h';
+const botLearn = 'regamelite/dlls/bot/cs_bot_learn.cpp';
+const meshStep = 'bool StepGeneratedAreaMerge(int &cursor, unsigned budget)';
+const areaPath = path.join(root, navArea);
+let areaSource = fs.readFileSync(areaPath, 'utf8').replaceAll('\r\n', '\n');
+if (!areaSource.includes('bool StepGeneratedAreaMerge(')) {
+    const first = areaSource.indexOf('void MergeGeneratedAreas()\n{');
+    const last = areaSource.indexOf('\n// Return true if area is more or less square', first);
+    if (first < 0 || last < 0) throw Error('Unexpected navigation merge source');
+    const merge = areaSource.slice(first, last);
+    const a = merge.indexOf('\t\t\tCNavArea *area');
+    const b = merge.lastIndexOf('\n\t\t}\n\t}');
+    if (a < 0 || b < 0) throw Error('Unexpected navigation merge loop');
+    const mergeOneArea = merge.slice(a,b).replaceAll(/^\t\t\t/gm, '\t\t').replace('TheNavAreaList[it]', 'TheNavAreaList[cursor]');
+    areaSource = areaSource.slice(0,first) + meshStep + '\n{\n'
+        + '\twhile (budget-- && cursor != TheNavAreaList.InvalidIndex())\n\t{\n'
+        + '\t\tbool merged = false;\n\t\tdo {\n' + mergeOneArea
+        + '\n\t\t} while (false);\n'
+        + '\t\tcursor = merged ? TheNavAreaList.Head() : TheNavAreaList.Next(cursor);\n'
+        + '\t}\n\treturn cursor == TheNavAreaList.InvalidIndex();\n}\n'
+        + areaSource.slice(last);
+    fs.writeFileSync(areaPath, areaSource);
+}
+if (!fs.readFileSync(path.join(root,navAreaHeader),'utf8').includes('bool &changed')) edit(navAreaHeader, 'friend void MergeGeneratedAreas();', 'friend ' + meshStep + ';');
+if (!fs.readFileSync(path.join(root,navAreaHeader),'utf8').includes('bool &changed')) edit(navAreaHeader, '\nvoid MergeGeneratedAreas();', '\n' + meshStep + ';\nvoid FinishGeneratedAreaMesh();');
+if (!fs.readFileSync(areaPath,'utf8').includes('void FinishGeneratedAreaMesh()')) edit(navArea, '\tConnectGeneratedAreas();\n\tMergeGeneratedAreas();\n\tSquareUpAreas();',
+    '\tConnectGeneratedAreas();\n}\n\nvoid FinishGeneratedAreaMesh()\n{\n\tSquareUpAreas();');
+// Sweep forward after a merge. Repeat complete passes until no adjacent
+// rectangle can merge, avoiding a full prefix scan after every deletion.
+edit(navArea, '\t\tcursor = merged ? TheNavAreaList.Head() : TheNavAreaList.Next(cursor);',
+    '\t\tif (merged) changed = true;\n'
+    + '\t\telse cursor = TheNavAreaList.Next(cursor);\n'
+    + '\t\tif (cursor == TheNavAreaList.InvalidIndex() && changed)\n'
+    + '\t\t{\n\t\t\tchanged = false;\n\t\t\tcursor = TheNavAreaList.Head();\n\t\t}\n');
+const mergeSignature = 'bool StepGeneratedAreaMerge(int &cursor, bool &changed, unsigned budget)';
+edit(navArea, meshStep, mergeSignature);
+edit(navAreaHeader, 'friend ' + meshStep + ';', 'friend ' + mergeSignature + ';');
+edit(navAreaHeader, '\n' + meshStep + ';', '\n' + mergeSignature + ';');
+// Walk generated edges in their geometric direction. A malformed edge must
+// stop at a missing link or an invalid step instead of looping indefinitely.
+const edgeSource = fs.readFileSync(areaPath, 'utf8').replaceAll('\r\n', '\n');
+if (!edgeSource.includes('NextGeneratedEdgeNode')) {
+    const start = edgeSource.indexOf('void ConnectGeneratedAreas()\n{');
+    const end = edgeSource.indexOf('\n// Merge areas together', start);
+    if (start < 0 || end < 0) throw Error('Unexpected generated connection source');
+    const edge = edgeSource.slice(start, end)
+        .replaceAll('node = node->GetConnectedNode(EAST))', 'node = NextGeneratedEdgeNode(node, EAST))')
+        .replaceAll('node = node->GetConnectedNode(SOUTH))', 'node = NextGeneratedEdgeNode(node, SOUTH))')
+        .replaceAll('; node != area->m_node[', '; node && node != area->m_node[');
+    const helper = 'static CNavNode *NextGeneratedEdgeNode(CNavNode *node, NavDirType direction)\n'
+        + '{\n\tCNavNode *next = node->GetConnectedNode(direction);\n\tif (!next) return NULL;\n'
+        + '\tconst Vector &from = *node->GetPosition();\n\tconst Vector &to = *next->GetPosition();\n'
+        + '\tconst bool forward = direction == EAST ? to.x > from.x : to.y > from.y;\n'
+        + '\treturn forward ? next : NULL;\n}\n\n';
+    fs.writeFileSync(areaPath, edgeSource.slice(0,start)+helper+edge+edgeSource.slice(end));
+}
+// Generated areas have no loaded overlap records. Track incoming connections
+// during this phase so subsuming a rectangle only visits affected neighbors.
+edit(navArea, '#include <assert.h>', '#include <assert.h>\n#include <map>\n#include <set>');
+edit(navArea, 'NavAreaList TheNavAreaList;',
+    'NavAreaList TheNavAreaList;\nstatic bool czIndexGeneratedLinks;\n'
+    + 'static std::map<CNavArea *, std::set<CNavArea *> > czIncomingGeneratedLinks;');
+edit(navArea, '\tm_connect[dir].AddToTail(con);\n\n\t//static char *dirName',
+    '\tm_connect[dir].AddToTail(con);\n\tif (czIndexGeneratedLinks) czIncomingGeneratedLinks[area].insert(this);\n\n\t//static char *dirName');
+edit(navArea, '\t// tell the other areas we are going away\n\tFOR_EACH_LL (TheNavAreaList, it)',
+    '\t// Merging generated areas already redirects every incoming link.\n\tif (!czIndexGeneratedLinks)\n\tFOR_EACH_LL (TheNavAreaList, it)');
+const generatedLinksSource = fs.readFileSync(areaPath,'utf8').replaceAll('\r\n','\n');
+if (!generatedLinksSource.includes('replaceIncomingReference')) {
+    const fn = generatedLinksSource.indexOf('void CNavArea::MergeAdjacentConnections(');
+    const first = generatedLinksSource.indexOf('\tFOR_EACH_LL (TheNavAreaList, it)',fn);
+    const last = generatedLinksSource.indexOf('\n}\n',first);
+    if (fn < 0 || first < 0 || last < 0) throw Error('Unexpected incoming navigation connections source');
+    let apply = generatedLinksSource.slice(first,last);
+    apply = apply.replace('\tFOR_EACH_LL (TheNavAreaList, it)\n\t{\n\t\tCNavArea *area = TheNavAreaList[it];',
+        '\tauto replaceIncomingReference = [&](CNavArea *area)\n\t{')
+        .replace('if (area == this || area == adjArea)\n\t\t\tcontinue;', 'if (area == this || area == adjArea)\n\t\t\treturn;')
+        .replace('area->m_connect[dir].AddToTail(connect);',
+            'area->m_connect[dir].AddToTail(connect);\n\t\t\t\tif (czIndexGeneratedLinks) czIncomingGeneratedLinks[this].insert(area);');
+    const optimized = '\n\tif (czIndexGeneratedLinks) {\n'
+        + '\t\tauto incoming = czIncomingGeneratedLinks.find(adjArea);\n'
+        + '\t\tif (incoming != czIncomingGeneratedLinks.end()) {\n'
+        + '\t\t\tfor (auto area : incoming->second) replaceIncomingReference(area);\n'
+        + '\t\t\tczIncomingGeneratedLinks.erase(incoming);\n\t\t}\n'
+        + '\t\tfor (int direction=0; direction<NUM_DIRECTIONS; ++direction) {\n'
+        + '\t\t\tFOR_EACH_LL (adjArea->m_connect[direction], it) {\n'
+        + '\t\t\t\tauto target = czIncomingGeneratedLinks.find(adjArea->m_connect[direction][it].area);\n'
+        + '\t\t\t\tif (target != czIncomingGeneratedLinks.end()) target->second.erase(adjArea);\n'
+        + '\t\t\t}\n\t\t}\n'
+        + '\t} else {\n\t\tFOR_EACH_LL (TheNavAreaList, it) replaceIncomingReference(TheNavAreaList[it]);\n\t}';
+    fs.writeFileSync(areaPath, generatedLinksSource.slice(0,first) + apply + ';' + optimized + generatedLinksSource.slice(last));
+}
+edit(navArea, '\tConnectGeneratedAreas();\n}',
+    '\tczIncomingGeneratedLinks.clear();\n\tczIndexGeneratedLinks = true;\n\tConnectGeneratedAreas();\n}');
+const finishMesh = 'void FinishGeneratedAreaMesh()\n{\n\tSquareUpAreas();';
+if (!fs.readFileSync(areaPath,'utf8').includes('czIndexGeneratedLinks = false;\n\tczIncomingGeneratedLinks.clear();\n\tSquareUpAreas();'))
+    edit(navArea, finishMesh, 'void FinishGeneratedAreaMesh()\n{\n\tczIndexGeneratedLinks = false;\n\tczIncomingGeneratedLinks.clear();\n\tSquareUpAreas();');
+if (!fs.readFileSync(areaPath,'utf8').includes('AbortNavigationBatchFile();')) edit(navArea, 'void DestroyNavigationMap()\n{',
+    'void DestroyNavigationMap()\n{\n\tczIndexGeneratedLinks = false;\n\tczIncomingGeneratedLinks.clear();');
+// During one approach analysis the observer and world traces are fixed.
+edit(navArea, '#include <set>', '#include <set>\n#include <cmath>');
+edit(navArea, '\tfloat length = dir.NormalizeInPlace();\n\n\t// create unique marker',
+    '\tfloat length = dir.NormalizeInPlace();\n'
+    + '\tif (!std::isfinite(length) || length <= 0.0f || length > 65536.0f) {\n'
+    + '\t\tdelete e;\n\t\treturn;\n\t}\n\n\t// create unique marker');
+if (!fs.readFileSync(areaPath,'utf8').includes('#include <vector>')) edit(navArea, '#include <set>', '#include <set>\n#include <vector>');
+const approach = fs.readFileSync(areaPath,'utf8').replaceAll('\r\n','\n');
+if (!approach.includes('approachVisibility')) {
+    const first = approach.indexOf('void CNavArea::ComputeApproachAreas ()');
+    const last = approach.indexOf('\nCNavAreaGrid::CNavAreaGrid()',first);
+    if (first < 0 || last < 0) throw Error('Unexpected tactical approach analysis source');
+    const body = approach.slice(first,last)
+        .replace('\tenum { MAX_PATH_LENGTH = 256 };',
+            '\tstd::vector<signed char> approachVisibility(m_nextID, 0);\n'
+            + '\tauto visibleFromEye = [&](const CNavArea *area) {\n'
+            + '\t\tsigned char &state = approachVisibility[area->GetID()];\n'
+            + '\t\tif (!state) state = area->IsVisible(eye) ? 1 : -1;\n'
+            + '\t\treturn state > 0;\n\t};\n\n\tenum { MAX_PATH_LENGTH = 256 };')
+        .replace('farArea->IsVisible (eye)', 'visibleFromEye(farArea)')
+        .replace('path[i]->IsVisible (eye)', 'visibleFromEye(path[i])')
+        .replace('\t\t\t\t// traverse path to find first area', '\t\t\t\tconst int blockedBefore = BlockedIDCount;\n\t\t\t\t// traverse path to find first area')
+        .replace('\t\t\t\t\t// we are done with this path\n\t\t\t\t\tbreak;\n\t\t\t\t}',
+            '\t\t\t\t\t// we are done with this path\n\t\t\t\t\tbreak;\n\t\t\t\t}\n'
+            + '\t\t\t\tif (BlockedIDCount == blockedBefore) break;');
+    if (!body.includes('approachVisibility') || !body.includes('BlockedIDCount == blockedBefore'))
+        throw Error('Tactical approach analysis patch did not match');
+    fs.writeFileSync(areaPath, approach.slice(0,first)+body+approach.slice(last));
+}
+edit('regamelite/dlls/bot/cs_bot.h', '\tvoid UpdateLearnProcess();',
+    '\tvoid UpdateLearnProcess();\n\tbool m_mergingGeneratedAreas;\n\tint m_generatedAreaCursor;');
+edit(botLearn, 'void CCSBot::StartLearnProcess()\n{',
+    'void CCSBot::StartLearnProcess()\n{\n\tm_mergingGeneratedAreas = false;');
+if (!fs.readFileSync(path.join(root,botLearn),'utf8').includes('m_generatedAreaPassChanged = false;')) edit(botLearn, '\t\t\tStartAnalyzeAlphaProcess();\n\t\t\treturn;',
+    '\t\t\tm_mergingGeneratedAreas = true;\n\t\t\tm_generatedAreaCursor = TheNavAreaList.Head();\n\t\t\tm_generatedAreaPassChanged = false;\n\t\t\tstartProgressMeter("Merging navigation areas...");\n\t\t\tCONSOLE_ECHO("Merging navigation areas in slices...\\n");\n\t\t\treturn;');
+edit(botLearn, 'void CCSBot::UpdateLearnProcess()\n{', 'void CCSBot::UpdateLearnProcess()\n{\n'
+    + '\tif (m_mergingGeneratedAreas)\n\t{\n'
+    + '\t\tif (!StepGeneratedAreaMerge(m_generatedAreaCursor, m_generatedAreaPassChanged, 128)) return;\n'
+    + '\t\tm_mergingGeneratedAreas = false;\n\t\tFinishGeneratedAreaMesh();\n\t\tStartAnalyzeAlphaProcess();\n\t\treturn;\n\t}\n');
+edit('regamelite/dlls/bot/cs_bot.h', '\tint m_generatedAreaCursor;',
+    '\tint m_generatedAreaCursor;\n\tbool m_generatedAreaPassChanged;');
+edit(botLearn, '\tQ_sprintf (cmd, "changelevel %s\\n", STRING (gpGlobals->mapname));',
+    '\tif (CVAR_GET_FLOAT("cz_nav_batch")) {\n\t\tCVAR_SET_FLOAT("cz_nav_batch_saved", 1);\n\t\treturn;\n\t}\n'
+    + '\tQ_sprintf (cmd, "changelevel %s\\n", STRING (gpGlobals->mapname));');
+edit(botLearn, 'void CCSBot::StartAnalyzeAlphaProcess()\n{',
+    'void CCSBot::StartAnalyzeAlphaProcess()\n{\n\tCONSOLE_ECHO("Analyzing hiding spots and approaches...\\n");');
+edit(botLearn, 'void CCSBot::StartAnalyzeBetaProcess()\n{',
+    'void CCSBot::StartAnalyzeBetaProcess()\n{\n\tCONSOLE_ECHO("Analyzing encounters and sniper spots...\\n");');
+edit(botLearn, 'void CCSBot::UpdateSaveProcess()\n{',
+    'void CCSBot::UpdateSaveProcess()\n{\n\tCONSOLE_ECHO("Saving generated bot navigation...\\n");');
+edit(botLearn, '"Merging navigation areas in slices...\\n");',
+    '"Merging navigation areas in slices...\\n");\n\t\t\tCVAR_SET_FLOAT("cz_nav_batch_stage", 1);');
+edit(botLearn, '"Analyzing hiding spots and approaches...\\n");',
+    '"Analyzing hiding spots and approaches...\\n");\n\tCVAR_SET_FLOAT("cz_nav_batch_stage", 2);');
+edit(botLearn, '"Analyzing encounters and sniper spots...\\n");',
+    '"Analyzing encounters and sniper spots...\\n");\n\tCVAR_SET_FLOAT("cz_nav_batch_stage", 3);');
+edit(botLearn, '"Saving generated bot navigation...\\n");',
+    '"Saving generated bot navigation...\\n");\n\tCVAR_SET_FLOAT("cz_nav_batch_stage", 4);');
+edit(botLearn, 'float progress = (double (_currentIndex) / double (_navAreaCount)) * 0.5f;',
+    'float progress = _navAreaCount ? 50.0f * _currentIndex / _navAreaCount : 50.0f;\n'
+    + '\tif (CVAR_GET_FLOAT("cz_nav_batch")) CVAR_SET_FLOAT("cz_nav_batch_progress", progress);');
+edit(botLearn, 'float progress = (double (_currentIndex) / double (_navAreaCount) + 1.0f) * 0.5f;',
+    'float progress = _navAreaCount ? 50.0f + 50.0f * _currentIndex / _navAreaCount : 100.0f;\n'
+    + '\tif (CVAR_GET_FLOAT("cz_nav_batch")) CVAR_SET_FLOAT("cz_nav_batch_progress", progress);');
+if (!fs.readFileSync(path.join(root,botLearn),'utf8').includes('cz_nav_pc_trace')) edit(botLearn, '\tarea->ComputeSpotEncounters();\n\tarea->ComputeSniperSpots();',
+    '\tconst bool trace = CVAR_GET_FLOAT("cz_nav_pc_trace") != 0.0f;\n'
+    + '\tif (trace) CONSOLE_ECHO("NAV area %u encounters\\n", area->GetID());\n'
+    + '\tarea->ComputeSpotEncounters();\n'
+    + '\tif (trace) CONSOLE_ECHO("NAV area %u sniper spots\\n", area->GetID());\n'
+    + '\tarea->ComputeSniperSpots();\n'
+    + '\tif (trace) CONSOLE_ECHO("NAV area %u complete\\n", area->GetID());');
+// Sniper classification only updates when a visible sample increases the
+// maximum range. Avoid tracing samples that cannot change that result.
+edit(navArea, '\t\t\t\twalkable.z = area->GetZ(&walkable) + HalfHumanHeight;\n\n\t\t\t\t// check line of sight',
+    '\t\t\t\twalkable.z = area->GetZ(&walkable) + HalfHumanHeight;\n'
+    + '\t\t\t\tif ((eye - walkable).LengthSquared() <= farthestRangeSq) continue;\n\n'
+    + '\t\t\t\t// check line of sight');
+edit(navArea, 'void CNavArea::AddSpotEncounters(const class CNavArea *from, NavDirType fromDir, const CNavArea *to, NavDirType toDir)',
+    'static bool IsValidNavTracePoint(const Vector &point)\n{\n'
+    + '\treturn std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z) &&\n'
+    + '\t\tfabsf(point.x) < 65536.0f && fabsf(point.y) < 65536.0f && fabsf(point.z) < 65536.0f;\n}\n\n'
+    + 'void CNavArea::AddSpotEncounters(const class CNavArea *from, NavDirType fromDir, const CNavArea *to, NavDirType toDir)');
+edit(navArea, '\tbool done = false;\n\tfor (float along = 0.0f; !done; along += stepSize)\n\t{\n\t\t// make sure we check the endpoint of the path segment\n\t\tif (along >= length)\n\t\t{\n\t\t\talong = length;\n\t\t\tdone = true;\n\t\t}',
+    '\tconst int steps = (int)ceilf(length / stepSize);\n'
+    + '\tfor (int step = 0; step <= steps; ++step)\n\t{\n'
+    + '\t\tconst float along = step == steps ? length : step * stepSize;');
+edit(navArea, '\t\teye = e->path.from + along * dir;\n\n\t\t// check each hiding spot',
+    '\t\teye = e->path.from + along * dir;\n\t\tif (!IsValidNavTracePoint(eye)) continue;\n\n\t\t// check each hiding spot');
+edit(navArea, '\t\t\tconst Vector *spotPos = spot->GetPosition();\n\n\t\t\tdelta.x = spotPos->x - eye.x;',
+    '\t\t\tconst Vector *spotPos = spot->GetPosition();\n\t\t\tif (!IsValidNavTracePoint(*spotPos)) continue;\n\n'
+    + '\t\t\tdelta.x = spotPos->x - eye.x;');
+// Each generated area's NAV record is independent after the shared header.
+const navFile = 'regamelite/game_shared/bot/nav_file.cpp';
+const navHeader = 'regamelite/game_shared/bot/nav_file.h';
+edit(navHeader, 'bool SaveNavigationMap(const char *filename);', [
+    'bool SaveNavigationMap(const char *filename);',
+    'void BeginNavigationBatchFile();',
+    'bool WriteNavigationBatchArea(CNavArea *area);',
+    'bool FinishNavigationBatchFile(const char *filename);',
+    'void AbortNavigationBatchFile();'
+].join('\n'));
+edit(navAreaHeader, 'void ComputeSpotEncounters();',
+    'void ClearGeneratedEncounters();\n\tvoid ComputeSpotEncounters();');
+if (!fs.readFileSync(path.join(root, navArea),'utf8').includes('void CNavArea::ClearGeneratedEncounters()'))
+edit(navArea, 'void CNavArea::ComputeSpotEncounters()\n{',
+    'void CNavArea::ClearGeneratedEncounters()\n{\n\tm_spotEncounterList.PurgeAndDeleteElements();\n}\n\n'
+    + 'void CNavArea::ComputeSpotEncounters()\n{');
+edit(navArea, 'void DestroyNavigationMap()\n{\n\tczIndexGeneratedLinks = false;',
+    'void DestroyNavigationMap()\n{\n\tAbortNavigationBatchFile();\n\tczIndexGeneratedLinks = false;');
+edit(navFile, 'bool SaveNavigationMap(const char *filename)\n{',
+    'static FILE *OpenNavigationFile(const char *filename)\n{');
+edit(navFile, 'if (filename == NULL)\n\t\treturn false;\n\n\t// Store the NAV file',
+    'if (filename == NULL)\n\t\treturn NULL;\n\n\t// Store the NAV file');
+edit(navFile, 'if (!fd)\n\t\treturn false;\n\n\t// store "magic number"',
+    'if (!fd)\n\t\treturn NULL;\n\n\t// store "magic number"');
+edit(navFile, 'if (bspFilename == NULL)\n\t\treturn false;',
+    'if (bspFilename == NULL) {\n\t\tQ_close(fd);\n\t\treturn NULL;\n\t}');
+edit(navFile, '\t// store each area\n\tFOR_EACH_LL (TheNavAreaList, it)',
+    '\treturn fd;\n}\n\nbool SaveNavigationMap(const char *filename)\n{\n'
+    + '\tFILE *fd = OpenNavigationFile(filename);\n\tif (!fd) return false;\n'
+    + '\tconst unsigned version = 5;\n\t// store each area\n\tFOR_EACH_LL (TheNavAreaList, it)');
+edit(navFile, '// Performs a lightweight sanity-check of the specified map',
+    'static FILE *czNavigationBatchFile;\nstatic char czNavigationBatchPath[272];\nstatic unsigned czNavigationBatchAreas;\n\n'
+    + 'void AbortNavigationBatchFile()\n{\n'
+    + '\tif (czNavigationBatchFile) Q_close(czNavigationBatchFile);\n'
+    + '\tczNavigationBatchFile = NULL;\n'
+    + '\tif (czNavigationBatchPath[0]) remove(czNavigationBatchPath);\n\tczNavigationBatchPath[0] = 0;\n}\n\n'
+    + 'void BeginNavigationBatchFile()\n{\n\tAbortNavigationBatchFile();\n'
+    + '\tchar game[256];\n\tGET_GAME_DIR(game);\n'
+    + '\tQ_snprintf(czNavigationBatchPath, sizeof(czNavigationBatchPath), "%s/maps/%s.nav.tmp", game, STRING(gpGlobals->mapname));\n'
+    + '\tczNavigationBatchFile = OpenNavigationFile(czNavigationBatchPath);\n\tczNavigationBatchAreas = 0;\n}\n\n'
+    + 'bool WriteNavigationBatchArea(CNavArea *area)\n{\n'
+    + '\tif (!czNavigationBatchFile) return false;\n'
+    + '\tarea->Save(czNavigationBatchFile, 5);\n\tarea->ClearGeneratedEncounters();\n'
+    + '\t++czNavigationBatchAreas;\n\treturn !ferror(czNavigationBatchFile);\n}\n\n'
+    + 'bool FinishNavigationBatchFile(const char *filename)\n{\n'
+    + '\tif (!czNavigationBatchFile || Q_strcmp(filename, czNavigationBatchPath) ||\n'
+    + '\t\tczNavigationBatchAreas != (unsigned)TheNavAreaList.Count() || ferror(czNavigationBatchFile)) {\n'
+    + '\t\tAbortNavigationBatchFile();\n\t\treturn false;\n\t}\n'
+    + '\tconst bool saved = Q_close(czNavigationBatchFile) == 0;\n'
+    + '\tczNavigationBatchFile = NULL;\n'
+    + '\tif (!saved) remove(czNavigationBatchPath);\n\tczNavigationBatchPath[0] = 0;\n\treturn saved;\n}\n\n'
+    + '// Performs a lightweight sanity-check of the specified map');
+edit(botLearn, '\tm_processMode = PROCESS_ANALYZE_BETA;\n\tm_analyzeIter = TheNavAreaList.Head ();',
+    '\tm_processMode = PROCESS_ANALYZE_BETA;\n'
+    + '\tif (CVAR_GET_FLOAT("cz_nav_batch")) BeginNavigationBatchFile();\n\tm_analyzeIter = TheNavAreaList.Head ();');
+edit(botLearn, '\tif (trace) CONSOLE_ECHO("NAV area %u complete\\n", area->GetID());',
+    '\tif (CVAR_GET_FLOAT("cz_nav_batch") && !WriteNavigationBatchArea(area)) return false;\n'
+    + '\tif (trace) CONSOLE_ECHO("NAV area %u complete\\n", area->GetID());');
+// Navigation files contain exact list sizes. Avoid reserving more nodes than
+// needed for each path and resolve spot IDs once against a map-local index.
+const navLoadFile = 'regamelite/game_shared/bot/nav_file.cpp';
+if (fs.readFileSync(path.join(root,navLoadFile),'utf8').includes('#include <algorithm>')) {
+    edit(navLoadFile, '#include <vector>', '#include <vector>\n#include <new>\n\nextern "C" void *CZNav_AllocStorage(size_t bytes);');
+} else edit(navLoadFile, '#include <assert.h>', '#include <assert.h>\n#include <algorithm>\n#include <vector>\n#include <new>\n\nextern "C" void *CZNav_AllocStorage(size_t bytes);');
+edit('regamelite/game_shared/steam_util.h',
+    '\tbool Read(void *data, int length);',
+    '\tbool Read(void *data, int length);\n\tint BytesRemaining() const { return m_bytesLeft; }');
+edit('regamelite/game_shared/bot/nav_area.h',
+    '\tNavErrorType PostLoad();',
+    '\tNavErrorType PostLoad(HidingSpot *const *spots, int spotCount);');
+edit(navLoadFile,
+    'NavErrorType CNavArea::PostLoad()',
+    'NavErrorType CNavArea::PostLoad(HidingSpot *const *spots, int spotCount)');
+edit(navLoadFile,
+    '\t\t\torder->spot = GetHidingSpotByID(order->id);',
+    '\t\t\tconst unsigned int id = order->id;\n'
+    + '\t\t\tconst auto end = spotCount ? spots + spotCount : spots;\n'
+    + '\t\t\tconst auto found = spotCount ? std::lower_bound(spots, end, id,\n'
+    + '\t\t\t\t[](const HidingSpot *spot, unsigned int value) { return spot->GetID() < value; }) : end;\n'
+    + '\t\t\torder->spot = found != end && (*found)->GetID() == id ? *found : NULL;');
+if (!fs.readFileSync(path.join(root, navLoadFile),'utf8').includes('m_loadedEncounters ='))
+edit(navLoadFile,
+    '\tfor (unsigned int e = 0; e < count; ++e)\n\t{\n\t\tSpotEncounter *encounter = new SpotEncounter;',
+    '\tif (count <= (unsigned int)file->BytesRemaining() / 11)\n\t\tm_spotEncounterList.EnsureCapacity(count);\n'
+    + '\tfor (unsigned int e = 0; e < count; ++e)\n\t{\n\t\tSpotEncounter *encounter = new SpotEncounter;');
+edit(navLoadFile,
+    '\t\tencounter->toDir = static_cast<NavDirType>(dir);\n\n\t\t// read list of spots along this path\n\t\tunsigned char spotCount;\n\t\tfile->Read(&spotCount, sizeof(unsigned char));\n\n\t\tSpotOrder order;',
+    '\t\tencounter->toDir = static_cast<NavDirType>(dir);\n\n\t\t// read list of spots along this path\n\t\tunsigned char spotCount;\n\t\tfile->Read(&spotCount, sizeof(unsigned char));\n\t\tencounter->spotList.EnsureCapacity(spotCount);\n\t\tSpotOrder order;');
+edit(navLoadFile,
+    '\t// allow areas to connect to each other, etc\n\tFOR_EACH_LL (TheNavAreaList, it)\n\t{\n\t\tCNavArea *area = TheNavAreaList[it];\n\t\tarea->PostLoad();\n\t}',
+    '\t// Use a single sorted index to resolve encounter references during load.\n'
+    + '\tstd::vector<HidingSpot *> spots;\n'
+    + '\tspots.reserve(TheHidingSpotList.Count());\n'
+    + '\tFOR_EACH_LL (TheHidingSpotList, index)\n\t\tspots.push_back(TheHidingSpotList[index]);\n'
+    + '\tstd::stable_sort(spots.begin(), spots.end(),\n'
+    + '\t\t[](const HidingSpot *left, const HidingSpot *right) { return left->GetID() < right->GetID(); });\n'
+    + '\tFOR_EACH_LL (TheNavAreaList, it)\n\t\tTheNavAreaList[it]->PostLoad(spots.data(), spots.size());');
+edit(navLoadFile,
+    '\tSteamFile navFile(filename);',
+    '\tCONSOLE_ECHO("Loading bot navigation: %s\\n", filename);\n\tSteamFile navFile(filename);');
+edit(navLoadFile,
+    '\t// add the areas to the grid\n\tTheNavAreaGrid.Initialize(extent.lo.x, extent.hi.x, extent.lo.y, extent.hi.y);',
+    '\tCONSOLE_ECHO("Read %u bot navigation areas\\n", count);\n'
+    + '\t// add the areas to the grid\n\tTheNavAreaGrid.Initialize(extent.lo.x, extent.hi.x, extent.lo.y, extent.hi.y);');
+
+// Loaded encounters have a shared area lifetime. Store their objects together
+// and keep pointer identity and iteration order for the existing bot callers.
+edit(navAreaHeader, '\tSpotEncounterList m_spotEncounterList;',
+    '\tSpotEncounter *m_loadedEncounters;\n\tSpotEncounterList m_spotEncounterList;');
+edit(navArea, 'void CNavArea::Initialize()\n{',
+    'void CNavArea::Initialize()\n{\n\tm_loadedEncounters = NULL;');
+edit(navArea, 'void CNavArea::Strip()\n{\n\tm_approachCount = 0;\n\tm_spotEncounterList.PurgeAndDeleteElements();\t// memory leak',
+    'void CNavArea::Strip()\n{\n\tm_approachCount = 0;\n\tClearGeneratedEncounters();');
+edit(navArea, 'CNavArea::~CNavArea()\n{',
+    'CNavArea::~CNavArea()\n{\n\tClearGeneratedEncounters();');
+if (!fs.readFileSync(path.join(root,navArea),'utf8').includes('if (m_loadedEncounters)')) edit(navArea,
+    'void CNavArea::ClearGeneratedEncounters()\n{\n\tm_spotEncounterList.PurgeAndDeleteElements();\n}',
+    'void CNavArea::ClearGeneratedEncounters()\n{\n'
+    + '\tif (m_loadedEncounters)\n\t{\n'
+    + '\t\tm_spotEncounterList.Purge();\n'
+    + '\t\tdelete[] m_loadedEncounters;\n'
+    + '\t\tm_loadedEncounters = NULL;\n\t}\n'
+    + '\telse\n\t{\n\t\tm_spotEncounterList.PurgeAndDeleteElements();\n\t}\n}');
+edit(navArea, '\tm_spotEncounterList.RemoveAll();\n\n\tif (cv_bot_quicksave.value',
+    '\tClearGeneratedEncounters();\n\n\tif (cv_bot_quicksave.value');
+edit(navLoadFile, '\t\tSpotEncounter *encounter = new SpotEncounter;',
+    '\t\tSpotEncounter *encounter = m_loadedEncounters ? &m_loadedEncounters[e] : new SpotEncounter;');
+if (!fs.readFileSync(path.join(root,navLoadFile),'utf8').includes('m_loadedEncounters =')) edit(navLoadFile,
+    '\tif (count <= (unsigned int)file->BytesRemaining() / 11)\n\t\tm_spotEncounterList.EnsureCapacity(count);',
+    '\tif (count && count <= (unsigned int)file->BytesRemaining() / 11)\n\t{\n'
+    + '\t\tm_loadedEncounters = new SpotEncounter[count];\n'
+    + '\t\tm_spotEncounterList.EnsureCapacity(count);\n\t}');
+edit(navArea, '#include <vector>',
+    '#include <vector>\n\nextern "C" void CZNav_FreeStorage(void *storage);');
+edit(navArea,
+    '\t\tm_spotEncounterList.Purge();\n\t\tdelete[] m_loadedEncounters;',
+    '\t\tfor (int i = 0; i < m_spotEncounterList.Count(); ++i)\n'
+    + '\t\t\tm_loadedEncounters[i].~SpotEncounter();\n'
+    + '\t\tm_spotEncounterList.Purge();\n\t\tCZNav_FreeStorage(m_loadedEncounters);');
+edit(navLoadFile,
+    '\tif (count && count <= (unsigned int)file->BytesRemaining() / 11)\n\t{\n\t\tm_loadedEncounters = new SpotEncounter[count];',
+    '\tif (count && count <= (unsigned int)file->BytesRemaining() / 11 && count <= SIZE_MAX / sizeof(SpotEncounter))\n\t{\n'
+    + '\t\tm_loadedEncounters = static_cast<SpotEncounter *>(CZNav_AllocStorage(count * sizeof(SpotEncounter)));\n'
+    + '\t\tfor (unsigned int i = 0; i < count; ++i)\n\t\t\tnew (&m_loadedEncounters[i]) SpotEncounter;');
+// Release outgoing navigation before the engine allocates the next map's data.
+edit('regamelite/dlls/bot/cs_bot_manager.cpp',
+    'void CCSBotManager::ServerDeactivate()\n{\n\tm_bServerActive = false;\n}',
+    'void CCSBotManager::ServerDeactivate()\n{\n\tm_bServerActive = false;\n'
+    + '\tDestroyNavigationMap();\n\tm_isMapDataLoaded = false;\n}');
+// The handheld draws numbered menus. Archived Steam VGUI preferences must
+// not send players to desktop menus or reject the handheld's menuselect events.
+edit('regamelite/dlls/player.cpp',
+    '\tpszKeyVal = GET_KEY_VALUE(infobuffer, "_vgui_menus");\n\n\tif (Q_strcmp(pszKeyVal, ""))\n\t\tm_bVGUIMenus = Q_atoi(pszKeyVal) != 0;\n\telse\n\t\tm_bVGUIMenus = true;',
+    '\tm_bVGUIMenus = false; // The 3DS client uses numbered menus.');
+edit('csclient/cl_dll/hud/hud.cpp', 'CVAR_CREATE( "_vgui_menus", "1", FCVAR_ARCHIVE | FCVAR_USERINFO );',
+    'CVAR_CREATE( "_vgui_menus", "0", FCVAR_ARCHIVE | FCVAR_USERINFO );');
+// joinclass is issued by the handheld faction buttons and must close the HUD menu.
+edit('regamelite/dlls/client.cpp',
+    '\t\t\tHandleMenu_ChooseAppearance(player, slot);\n\t\t}\n\t\telse if (player->pev->deadflag == DEAD_NO)',
+    '\t\t\tHandleMenu_ChooseAppearance(player, slot);\n\t\t\tif (player->m_iMenu == Menu_OFF)\n'
+    + '\t\t\t\tShowMenu(player, 0, 0, FALSE, "");\n\t\t}\n\t\telse if (player->pev->deadflag == DEAD_NO)');
+
+// Adaptive difficulty changes aim variation only, below Expert in a
+// match where every active human is on the same side.
+const assistWeapon = 'regamelite/dlls/bot/cs_bot_weapon.cpp';
+edit(assistWeapon, '// Fire our active weapon towards our current enemy', `static int czStreakTeam, czStreak;
+void CZAssist_Round(int team)
+{
+ if (!team) { czStreakTeam=czStreak=0; return; }
+ czStreak=team==czStreakTeam ? Q_min(czStreak+1,8) : 1;
+ czStreakTeam=team;
+}
+
+static float CZAssist_AimError(const CCSBot *bot)
+{
+ if (cv_bot_difficulty.value >= 3.0f || !CVAR_GET_FLOAT("cz_adaptive_bots") || czStreak<2) return 1.0f;
+ int humans=0;
+ for (int slot=1; slot<=gpGlobals->maxClients; ++slot) {
+  CBasePlayer *player=static_cast<CBasePlayer *>(UTIL_PlayerByIndex(slot));
+  if (!player || player->IsBot() || player->has_disconnected || (player->pev->flags & FL_DORMANT)) continue;
+  if (player->m_iTeam!=CT && player->m_iTeam!=TERRORIST) continue;
+  if (humans && humans!=player->m_iTeam) return 1.0f;
+  humans=player->m_iTeam;
+ }
+ if (!humans) return 1.0f;
+ const bool ally=bot->m_iTeam==humans;
+ if (czStreakTeam!=humans) {
+  const float help=Q_min(czStreak-1,4)*0.15f;
+  return ally ? 1.0f-help*0.45f : 1.0f+help;
+ }
+ if (ally || czStreak<3) return 1.0f;
+ const float oneLevel=cv_bot_difficulty.value<1.0f ? 0.35f : 0.28f;
+ const float progression=czStreak==3 ? 0.5f : czStreak==4 ? 0.75f : 1.0f;
+ return 1.0f-oneLevel*progression;
+}
+
+// Fire our active weapon towards our current enemy`);
+edit('regamelite/dlls/multiplay_gamerules.cpp',
+    'void CHalfLifeMultiplay::RestartRound()\n{',
+    'extern void CZAssist_Round(int team);\n\nvoid CHalfLifeMultiplay::RestartRound()\n{\n'
+    + '\tCZAssist_Round(m_bCompleteReset || !m_bFirstConnected ? 0 : '
+    + 'm_iRoundWinStatus == WINSTATUS_CTS ? CT : m_iRoundWinStatus == WINSTATUS_TERRORISTS ? TERRORIST : 0);');
+edit(assistWeapon, 'float error = maxOffset * (1 - accuracy);', `float error = maxOffset * (1 - accuracy);
+	if (GetProfile()->GetSkill() <= 0.25f)
+	{
+		// Keep the existing variation and gun recoil, but moving bots cannot
+		// settle their aim as precisely. Some bursts overshoot their target.
+		const bool strafing = pev->velocity.Length2D() > 75.0f;
+		const float movementError = strafing ? 1.80f : 1.25f;
+		const float overshoot = RANDOM_FLOAT(0.0f, 1.0f) < (strafing ? 0.42f : 0.22f) ? 1.65f : 1.0f;
+		error = (error * movementError + (strafing ? 8.0f : 3.0f)) * overshoot;
+	}
+	error *= CZAssist_AimError(this);`);
+
+// Model lighting only. Regular depth testing still occludes players behind walls.
+if (!fs.readFileSync(path.join(root,'csclient/cl_dll/studio/StudioModelRenderer.cpp'),'utf8').includes('const float floor ='))
+edit('csclient/cl_dll/studio/StudioModelRenderer.cpp',
+    '\t\tIEngineStudio.StudioSetupLighting(&lighting);\n\n\t\tm_pPlayerInfo =',
+    '\t\tif (CVAR_GET_FLOAT("cz_player_shadow_lift"))\n\t\t{\n'
+    + '\t\t\tconst float peak = fmaxf(lighting.color[0], fmaxf(lighting.color[1], lighting.color[2]));\n'
+    + '\t\t\tconst float lift = fmaxf(0.0f, 0.25f - peak);\n'
+    + '\t\t\tfor (int channel = 0; channel < 3; ++channel) lighting.color[channel] += lift;\n'
+    + '\t\t}\n\t\tIEngineStudio.StudioSetupLighting(&lighting);\n\n\t\tm_pPlayerInfo =');
+
+edit('csclient/cl_dll/hud/scoreboard.cpp',
+    'xstart     = 0.125f * ScreenWidth;\n\t\t\txend       = ScreenWidth - xstart;\n\t\t\tystart     = 90;\n\t\t\tyend       = ScreenHeight - ystart;',
+    'xstart     = 0.035f * ScreenWidth;\n\t\t\txend       = ScreenWidth - xstart;\n\t\t\tystart     = 0.075f * ScreenHeight;\n\t\t\tyend       = ScreenHeight - ystart;');
+const deathFeed = 'csclient/cl_dll/hud/death.cpp';
+edit(deathFeed, 'int CHudDeathNotice :: Draw( float flTime )\n{', `static constexpr float deathNameScale = 1.20f;
+static int DrawDeathName(int x, int y, const char *name, const float *rgb)
+{
+ return DrawUtils::DrawHudString(x,y,ScreenWidth,name,
+     rgb ? int(rgb[0]*255) : 230, rgb ? int(rgb[1]*255) : 230,
+     rgb ? int(rgb[2]*255) : 220, deathNameScale);
+}
+
+int CHudDeathNotice :: Draw( float flTime )
+{`);
+edit(deathFeed,'DrawUtils::ConsoleStringLen(rgDeathNoticeList[i].szVictim)','DrawUtils::HudStringLen(rgDeathNoticeList[i].szVictim, deathNameScale)');
+edit(deathFeed,'DrawUtils::ConsoleStringLen( rgDeathNoticeList[i].szKiller )','DrawUtils::HudStringLen(rgDeathNoticeList[i].szKiller, deathNameScale)');
+edit(deathFeed,'DrawUtils::DrawConsoleString( x, y, rgDeathNoticeList[i].szKiller )','DrawDeathName(x, y, rgDeathNoticeList[i].szKiller, rgDeathNoticeList[i].KillerColor)');
+edit(deathFeed,'DrawUtils::DrawConsoleString( x, y, rgDeathNoticeList[i].szVictim )','DrawDeathName(x, y, rgDeathNoticeList[i].szVictim, rgDeathNoticeList[i].VictimColor)');
+
+edit('Xash3DS/engine/client/vid_common.c', 'Cvar_Get( "gamma", "1.0", CVAR_ARCHIVE, "gamma amount" )',
+    'Cvar_Get( "gamma", "2.0", CVAR_ARCHIVE, "gamma amount" )');
+for(const file of ['cl_video.c','gl_backend.c'])
+    edit('Xash3DS/engine/client/'+file, 'bound( 0.5f, vid_gamma->value, 2.3f )',
+        'bound( 0.5f, vid_gamma->value, 3.0f )');
+
+
+{
+ const file=path.join(root,'csclient/cl_dll/hud/scoreboard.cpp');
+ const source=fs.readFileSync(file,'utf8');
+ if (!source.includes('constexpr float scoreTextScale')) {
+  const scaled=source.replace(/(DrawUtils::DrawHudString(?:Reverse)?\([^\r\n]+) \);/g,'$1, scoreTextScale );');
+  if (source===scaled) throw Error('Score text draw context missing');
+  fs.writeFileSync(file,scaled.replace('#define ROW_GAP  15','#define ROW_GAP  18\nstatic constexpr float scoreTextScale=1.15f;'));
+ }
+}
+
+// Defusers break away when hit early, but finish a near-complete defuse.
+const defuseState = 'regamelite/dlls/bot/states/cs_bot_defuse_bomb.cpp';
+edit(defuseState, '\t// look at the bomb\n', `	CBasePlayer *attacker = me->GetAttacker();
+	if (attacker && attacker->IsAlive() && attacker->m_iTeam != me->m_iTeam &&
+		me->GetTimeSinceAttacked() < 0.6f)
+	{
+		float remaining = 99.0f;
+		CBaseEntity *entity = NULL;
+		while ((entity = UTIL_FindEntityByClassname(entity, "grenade")) != NULL)
+		{
+			CGrenade *bomb = static_cast<CGrenade *>(entity);
+			if (bomb->m_bIsC4 && bomb->m_bStartDefuse && static_cast<CBaseEntity *>(bomb->m_pBombDefuser) == me)
+			{
+				remaining = bomb->m_flDefuseCountDown - gpGlobals->time;
+				break;
+			}
+		}
+		if (remaining > 1.0f)
+		{
+			if (me->IsVisible(attacker)) me->Attack(attacker);
+			else me->Idle();
+			return;
+		}
+	}
+
+	// look at the bomb
+`);
+const moveBomb = 'regamelite/dlls/bot/states/cs_bot_move_to.cpp';
+edit(moveBomb, '\t// build path to, or nearly to, goal position\n\tme->ComputePath(TheNavAreaGrid.GetNavArea(&m_goalPosition), &m_goalPosition, route);',
+    '\t// Use the bomb’s actual floor, including after it falls from a ledge.\n'
+    + '\tCNavArea *goal = TheNavAreaGrid.GetNavArea(&m_goalPosition, me->GetTask()==CCSBot::DEFUSE_BOMB ? 40.0f : 120.0f);\n'
+    + '\tif (!goal && me->GetTask()==CCSBot::DEFUSE_BOMB) goal = TheNavAreaGrid.GetNearestNavArea(&m_goalPosition);\n'
+    + '\tme->ComputePath(goal, &m_goalPosition, route);');
+edit(moveBomb,
+    'Vector toBomb = *bombPos - me->pev->origin + Vector(0, 0, me->GetFeetZ());\n\n\t\t\t\t\t\tif (toBomb.IsLengthLessThan(defuseRange))',
+    'Vector feet(me->pev->origin.x, me->pev->origin.y, me->GetFeetZ());\n'
+    + '\t\t\t\t\t\tVector toBomb = *bombPos - feet;\n'
+    + '\t\t\t\t\t\tTraceResult access;\n'
+    + '\t\t\t\t\t\tUTIL_TraceLine(me->pev->origin+me->pev->view_ofs, *bombPos+Vector(0,0,4), ignore_monsters, me->edict(), &access);\n'
+    + '\t\t\t\t\t\tif (fabsf(toBomb.z)<40.0f && toBomb.IsLengthLessThan(defuseRange) && access.flFraction==1.0f)');
+edit('regamelite/dlls/bot/cs_bot.h',
+    '\tVector m_goalPosition;\n\tRouteType m_routeType;',
+    '\tVector m_goalPosition;\n\tVector m_bombRouteCheckPosition;\n\tfloat m_bombRouteCheckTime;\n'
+    + '\tbool m_bombRouteRetried;\n\tRouteType m_routeType;');
+edit(moveBomb, '\tm_radioedPlan = false;\n\tm_askedForCover = false;',
+    '\tm_radioedPlan = false;\n\tm_askedForCover = false;\n'
+    + '\tm_bombRouteCheckPosition=me->pev->origin;\n\tm_bombRouteCheckTime=gpGlobals->time;\n\tm_bombRouteRetried=false;');
+edit(moveBomb, '\t// look around\n\tme->UpdateLookAround();', `	if (me->GetTask()==CCSBot::DEFUSE_BOMB)
+	{
+		if ((me->pev->origin-m_bombRouteCheckPosition).LengthSquared()>48.0f*48.0f)
+		{
+			m_bombRouteCheckPosition=me->pev->origin;
+			m_bombRouteCheckTime=gpGlobals->time;
+		}
+		else if (gpGlobals->time-m_bombRouteCheckTime>8.0f)
+		{
+			const Vector *bomb=me->GetGameState()->GetBombPosition();
+			if (!bomb || m_bombRouteRetried)
+			{
+				me->Idle();
+				return;
+			}
+			m_bombRouteRetried=true;
+			m_bombRouteCheckTime=gpGlobals->time;
+			CNavArea *floor=TheNavAreaGrid.GetNavArea(bomb,40.0f);
+			if (!floor) floor=TheNavAreaGrid.GetNearestNavArea(bomb);
+			me->ComputePath(floor,bomb,FASTEST_ROUTE);
+		}
+	}
+	// look around
+	me->UpdateLookAround();`);
+const plantState = 'regamelite/dlls/bot/states/cs_bot_plant_bomb.cpp';
+edit(plantState, '\tif (holdingC4)\n\t\tme->PrimaryAttack();\n\telse', `	if (holdingC4)
+	{
+		// Keep the plant off drop-offs when a nearby ledge has insufficient support.
+		const Vector feet(me->pev->origin.x,me->pev->origin.y,me->GetFeetZ());
+		const Vector offsets[]={Vector(9,0,0),Vector(-9,0,0),Vector(0,9,0),Vector(0,-9,0)};
+		for (const Vector &offset : offsets)
+		{
+			TraceResult ground;
+			const Vector edge=feet+offset;
+			UTIL_TraceLine(edge+Vector(0,0,12),edge-Vector(0,0,18),ignore_monsters,me->edict(),&ground);
+			if (ground.flFraction!=1.0f || ground.fStartSolid) continue;
+			CNavArea *area=me->GetLastKnownArea();
+			if (area && (*area->GetCenter()-feet).LengthSquared()>24.0f*24.0f)
+			{
+				me->MoveTo(area->GetCenter(),FASTEST_ROUTE);
+				return;
+			}
+			break;
+		}
+		me->PrimaryAttack();
+	}
+	else`);
+// Roll a short hesitation once per target acquisition. Keep existing aim error,
+// recoil, burst cadence and surprise logic independent of this delay.
+edit('regamelite/dlls/bot/cs_bot.h',
+    '\tfloat m_currentEnemyAcquireTimestamp;',
+    '\tfloat m_currentEnemyAcquireTimestamp;\n\tfloat m_engagementDelay;');
+edit('regamelite/dlls/bot/cs_bot_init.cpp',
+    '\tm_currentEnemyAcquireTimestamp = 0.0f;',
+    '\tm_currentEnemyAcquireTimestamp = 0.0f;\n\tm_engagementDelay = 0.0f;');
+edit('regamelite/dlls/bot/cs_bot.cpp',
+    '\t\tm_currentEnemyAcquireTimestamp = gpGlobals->time;',
+    '\t\tm_currentEnemyAcquireTimestamp = gpGlobals->time;\n'
+    + '\t\tm_engagementDelay = GetProfile()->GetAttackDelay();\n'
+    + '\t\tif (enemy)\n\t\t{\n'
+    + '\t\t\tconst float inexperience = 1.0f - GetProfile()->GetSkill();\n'
+    + '\t\t\tconst float hesitationChance = 0.60f * inexperience * inexperience;\n'
+    + '\t\t\tif (RANDOM_FLOAT(0.0f, 1.0f) < hesitationChance)\n'
+    + '\t\t\t\tm_engagementDelay += RANDOM_FLOAT(0.10f, 0.28f);\n'
+    + '\t\t}');
+edit('regamelite/dlls/bot/cs_bot_weapon.cpp',
+    'GetTimeSinceAcquiredCurrentEnemy() >= GetProfile()->GetAttackDelay()',
+    'GetTimeSinceAcquiredCurrentEnemy() >= m_engagementDelay');
+const profilePath = path.join(root, 'regamelite/game_shared/bot/bot_profile.cpp');
+const profiles = fs.readFileSync(profilePath, 'utf8').replaceAll('\r\n', '\n');
+const tiers = [
+    {name:'EASY', skill:20, aggression:35, reaction:0.72, attackDelay:0.08},
+    {name:'NORMAL', skill:47, aggression:50, reaction:0.48, attackDelay:0.03},
+    {name:'HARD', skill:70, aggression:60, reaction:0.32, attackDelay:0},
+    {name:'EXPERT', skill:91, aggression:70, reaction:0.22, attackDelay:0},
+];
+const profileDefaults = 'Default\n Teamwork = 60\n End\nTemplate Handheld\n End\n';
+const botNames = [
+    ['Ben','Chris','Dan','Jamie','Sam','Tom','Owen','Dean','Hugh','Lee'],
+    ['Alex','Charlie','Elliot','Jack','Max','Ryan','Paul','Rob','Simon','Neil'],
+    ['Adam','Drew','Luke','Morgan','Nate','Will','Pat','Glen','Joel','Sean'],
+    ['Blake','Cameron','Cole','Jesse','Miles','Tyler','Danny','Finn','Evan','Noah']
+];
+const profileFallback = tiers.map((tier,index) => botNames[index].map(name =>
+    'Handheld ' + name +
+    '\n Difficulty = ' + tier.name + '\n Skill = ' + tier.skill +
+    '\n Aggression = ' + tier.aggression + '\n ReactionTime = ' + tier.reaction +
+    '\n AttackDelay = ' + tier.attackDelay + '\n End\n'
+).join('')).join('');
+const profileDeclaration = 'static const char czFallbackProfiles[] = ' + JSON.stringify(profileDefaults+profileFallback) + ';';
+if (!profiles.includes('czFallbackProfiles')) {
+    const start = profiles.indexOf('void BotProfileManager::Init(');
+    const stop = profiles.indexOf('\n}', start);
+    if (start < 0 || stop < 0) throw Error('Bot profile parser context changed');
+    const method = profiles.slice(start, stop).replace('const char *dataFile = dataPointer;',
+        profileDeclaration + '\n'
+        + '\tconst bool useFallback = !dataPointer && !Q_stricmp(filename, "BotProfile.db");\n'
+        + '\tif (useFallback) dataLength = sizeof(czFallbackProfiles) - 1;\n'
+        + '\tconst char *dataFile = useFallback ? czFallbackProfiles : dataPointer;')
+        .replace('(const unsigned char *)dataPointer, dataLength','(const unsigned char *)dataFile, dataLength')
+        .replaceAll('FREE_FILE(dataPointer);', 'if (dataPointer) FREE_FILE(dataPointer);');
+    if (!method.includes('czFallbackProfiles')) throw Error('Bot profile fallback insertion failed');
+    fs.writeFileSync(profilePath, profiles.slice(0,start)+method+profiles.slice(stop));
+} else if (!profiles.includes(profileDeclaration)) {
+    const refreshed = profiles.replace(/static const char czFallbackProfiles\[\] = [^\n]+;/,
+        () => profileDeclaration);
+    if (refreshed === profiles) throw Error('Unexpected prepared bot profile declaration');
+    fs.writeFileSync(profilePath,refreshed);
+}
+edit('regamelite/game_shared/bot/nav_file.cpp', '\tQ_close(fd);\n\n\treturn true;',
+    '\tconst bool written = !ferror(fd);\n\treturn Q_close(fd) == 0 && written;');
+if (!fs.readFileSync(path.join(root,botLearn),'utf8').includes('SaveNavigationMap(temp)')) edit(botLearn, '\tSaveNavigationMap(filename);\n\n\tQ_sprintf(msg, "Navigation file',
+    '\tfor (char *ch = filename; *ch; ++ch) if (*ch == 92) *ch = \'/\';\n\tchar temp[272];\n\tQ_snprintf(temp, sizeof(temp), "%s.tmp", filename);\n\tif (!SaveNavigationMap(temp) || rename(temp, filename) != 0) {\n\t\tremove(temp);\n\t\thideProgressMeter();\n\t\tStartNormalProcess();\n\t\tCVAR_SET_FLOAT("bot_quota", 0);\n\t\tCONSOLE_ECHO("Could not save bot navigation. Return to the menu and retry.\\n");\n\t\treturn;\n\t}\n\tSERVER_COMMAND("fs_rescan\\n");\n\n\tQ_sprintf(msg, "Navigation file');
+edit(botLearn, '\t\tCONSOLE_ECHO("Could not save bot navigation. Return to the menu and retry.\\n");',
+    '\t\tif (CVAR_GET_FLOAT("cz_nav_batch")) CVAR_SET_FLOAT("cz_nav_batch_saved", -1);\n'
+    + '\t\tCONSOLE_ECHO("Could not save bot navigation. Return to the menu and retry.\\n");');
+edit(botLearn, '\tSERVER_COMMAND("fs_rescan\\n");\n\n\tQ_sprintf(msg, "Navigation file',
+    '\tif (!CVAR_GET_FLOAT("cz_nav_batch")) SERVER_COMMAND("fs_rescan\\n");\n\n\tQ_sprintf(msg, "Navigation file');
+edit(botLearn, '\tif (!SaveNavigationMap(temp) || rename(temp, filename) != 0) {',
+    '\tconst bool saved = CVAR_GET_FLOAT("cz_nav_batch") ? FinishNavigationBatchFile(temp) : SaveNavigationMap(temp);\n'
+    + '\tif (!saved || rename(temp, filename) != 0) {');
+// Older prepared trees may already contain the original unconditional guard.
+const preparedBotManager = path.join(root, botManager);
+const legacyGuard = '\n\tTheCSBots()->ValidateMapData();\n\tif (!TheNavAreaList.Count()) {\n\t\tCVAR_SET_FLOAT("bot_quota", 0);\n\t\tCONSOLE_ECHO("Bot unavailable: this map needs matching navigation data.\\n");\n\t\treturn false;\n\t}\n';
+const preparedBotSource = fs.readFileSync(preparedBotManager, 'utf8');
+if (preparedBotSource.includes(legacyGuard))
+    fs.writeFileSync(preparedBotManager, preparedBotSource.replace(legacyGuard, ''));
 edit(botManager, 'CONSOLE_ECHO("Navigation map loaded.\\n");',
     'CONSOLE_ECHO("Navigation map loaded.\\n");\n\tCZDiag_Log("phase=bot_navigation areas=%d", TheNavAreaList.Count());');
 edit(botManager, '\t\tHandleMenu_ChooseAppearance(pBot, skin);',
@@ -922,8 +1555,15 @@ edit("regamelite/game_shared/bot/nav_file.cpp","Q_sprintf(filename, \"maps\\\\%s
 
 // Publish real client score messages and engine ping/name information at 2 Hz.
 edit('csclient/cl_dll/hud/hud_redraw.cpp','#include "hud.h"','#include "hud.h"\n#include "cz_touch_ui.h"');
+if (fs.readFileSync(path.join(root,'csclient/cl_dll/hud/hud_redraw.cpp'),'utf8').includes('static float nextScore')) {
+// Refresh the score callback signature in incremental builds.
+edit('csclient/cl_dll/hud/hud_redraw.cpp',
+    'CZUI_ScoreRow(i, info.name, g_PlayerExtraInfo[i].frags, g_PlayerExtraInfo[i].deaths, info.ping, g_PlayerExtraInfo[i].teamnumber);',
+    'CZUI_ScoreRow(i, info.name, g_PlayerExtraInfo[i].frags, g_PlayerExtraInfo[i].deaths, info.ping, g_PlayerExtraInfo[i].teamnumber, g_PlayerExtraInfo[i].dead, info.thisplayer);');
+
+}
 edit('csclient/cl_dll/hud/hud_redraw.cpp','int CHud :: Redraw( float flTime, int intermission )\n{',
-    'int CHud :: Redraw( float flTime, int intermission )\n{\n static float nextScore;\n if (flTime >= nextScore || flTime < nextScore - 1.0f) {\n  nextScore = flTime + 0.5f;\n  CZUI_ScoreBegin();\n  for (int i=1; i<=MAX_PLAYERS; ++i) {\n   hud_player_info_t info = {};\n   gEngfuncs.pfnGetPlayerInfo(i, &info);\n   CZUI_ScoreRow(i, info.name, g_PlayerExtraInfo[i].frags, g_PlayerExtraInfo[i].deaths, info.ping, g_PlayerExtraInfo[i].teamnumber);\n  }\n  CZUI_ScoreEnd();\n }');
+    'int CHud :: Redraw( float flTime, int intermission )\n{\n static float nextScore;\n if (flTime >= nextScore || flTime < nextScore - 1.0f) {\n  nextScore = flTime + 0.5f;\n  CZUI_ScoreBegin();\n  for (int i=1; i<=MAX_PLAYERS; ++i) {\n   hud_player_info_t info = {};\n   gEngfuncs.pfnGetPlayerInfo(i, &info);\n   CZUI_ScoreRow(i, info.name, g_PlayerExtraInfo[i].frags, g_PlayerExtraInfo[i].deaths, info.ping, g_PlayerExtraInfo[i].teamnumber, g_PlayerExtraInfo[i].dead, info.thisplayer);\n  }\n  CZUI_ScoreEnd();\n }');
 
 edit('csclient/cl_dll/hud/hud_redraw.cpp','\t\tSPR_DrawAdditive(i, x, y, NULL);\n\t}\n\n\treturn 1;\n}',
     '\t\tSPR_DrawAdditive(i, x, y, NULL);\n\t}\n\n\tif (CZUI_ReportActive()) gEngfuncs.pfnDrawConsoleString(145, 3, (char *)"REPORT RECORDING");\n\treturn 1;\n}');
@@ -1019,6 +1659,7 @@ for(const name of ['cz_report.c','cz_report.h'])
 for(const name of ['qrcodegen.c','qrcodegen.h'])
  fs.copyFileSync(path.join('native/third_party/qrcodegen',name),path.join(root,'Xash3DS/engine/platform/ctr',name));
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','#include "cz_build_id.h"','#include "cz_build_id.h"\n#include "cz_report.h"');
+if (!fs.readFileSync(path.join(root,startupDiag),'utf8').includes('const int keep=verboseLog'))
 edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','    va_start(args, format);\n    vfprintf(phase_log, format, args);',
  '    va_start(args, format);\n    char reportLine[160];\n    va_list reportArgs;\n    va_copy(reportArgs,args);\n    vsnprintf(reportLine,sizeof(reportLine),format,reportArgs);\n    va_end(reportArgs);\n    CZReport_Event(reportLine);\n    vfprintf(phase_log, format, args);');
 {
@@ -1048,7 +1689,9 @@ edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c','    va_start(args, format);\n  
   source=source.replace(anchor,result);
   const key='if( hidKeysDown() & btnmap[i].btn )\n\t\t{';
   if(source.split(key).length!==2)throw Error('Front menu key context missing');
-  source=source.replace(key,key+'\n\t\t\tif (frontKeys & btnmap[i].btn) { activeKeys[i] = -1; continue; }');
+  source=source.replace(key,key+'\n\t\t\tif (frontKeys & btnmap[i].btn) { activeKeys[i] = -1; continue; }'
+    +'\n\t\t\tif (btnmap[i].btn == KEY_A && cls.key_dest == key_game && cls.state == ca_active && !CZCS_Custom()) {'
+    +'\n\t\t\t\tCZUI_ScopeTap(); activeKeys[i] = -1; continue;\n\t\t\t}');
   fs.writeFileSync(file,source);
  }
 }
@@ -1102,6 +1745,21 @@ edit(zoneSource,'\telse if( size < 4096 )','\telse if( pool->soundStorage )\n\t{
 edit('Xash3DS/engine/common/soundlib/snd_utils.c','#include "soundlib.h"','#include "soundlib.h"\n#include "platform/ctr/cz_memory_diag.h"');
 edit('Xash3DS/engine/common/soundlib/snd_utils.c','host.soundpool = Mem_AllocPool( "SoundLib Pool" );','host.soundpool = Mem_AllocPool( "SoundLib Pool" );\n\tCZMem_SoundPool(host.soundpool);');
 edit('Xash3DS/engine/common/soundlib/snd_utils.c','Mem_FreePool( &host.soundpool );','Mem_FreePool( &host.soundpool );\n\tCZMem_EndSound();');
+// NAV inputs are read only during parsing and can use the shared file buffer.
+edit('Xash3DS/engine/common/filesystem.c',
+    '(!Q_stricmp( FS_FileExtension( path ), "bsp" ) || !Q_stricmp( FS_FileExtension( path ), "wav" )',
+    '(!Q_stricmp( FS_FileExtension( path ), "nav" ) || !Q_stricmp( FS_FileExtension( path ), "bsp" ) || !Q_stricmp( FS_FileExtension( path ), "wav" )');
+// The reserve handles the common case. A renderer allocation can still use
+// heap space when geometry and navigation together fill the reserve.
+edit(zoneSource,
+    'if(!mem) { CZMem_PoolFailure(pool,size,filename,fileline); Sys_Error("Map geometry storage exhausted"); }',
+    'if(!mem) mem = malloc(sizeof(*mem)+size+sizeof(int));\n'
+    + '\t\tif(!mem) { CZMem_PoolFailure(pool,size,filename,fileline); Sys_Error("Map geometry storage exhausted"); }');
+// Geometry and loaded navigation can use the same existing map-lifetime reserve.
+if (!fs.readFileSync(path.join(root,zoneSource),'utf8').includes('void *CZNav_AllocStorage')) edit(zoneSource, '#include "cz_world_arena.inc"', '#include "cz_world_arena.inc"\nvoid *CZNav_AllocStorage(size_t bytes)\n{\n void *storage = NULL;\n if(czWorldStorage && bytes <= CZ_WORLD_BYTES - czWorldLive) storage = CZWorld_Alloc(bytes);\n if(!storage) storage = malloc(bytes);\n if(!storage) Sys_Error("Bot navigation storage exhausted");\n return storage;\n}\nvoid CZNav_FreeStorage(void *storage)\n{\n if(CZWorld_Owns(storage)) CZWorld_Free(storage);\n else free(storage);\n}');
+edit(zoneSource,
+    'void *storage = czWorldStorage ? CZWorld_Alloc(bytes) : NULL;',
+    'void *storage = NULL;\n if(czWorldStorage && bytes <= CZ_WORLD_BYTES - czWorldLive) storage = CZWorld_Alloc(bytes);');
 // Packet history has application/client lifetime, not map lifetime.
 edit(game,'void CL_InitEdicts( void )','static entity_state_t *czPacketReserve;\nstatic size_t czPacketCapacity;\n\nvoid CL_InitEdicts( void )');
 edit(game,'cls.packet_entities = Z_Realloc( cls.packet_entities, sizeof( entity_state_t ) * cls.num_client_entities );',`size_t packetBytes = sizeof(entity_state_t) * cls.num_client_entities;
@@ -1116,7 +1774,12 @@ edit(game,'Mem_FreePool( &clgame.mempool );','Mem_FreePool( &clgame.mempool );\n
 edit(game,'clgame.entityReserveCount = GI->max_edicts;','czPacketCapacity = sizeof(entity_state_t) * MULTIPLAYER_BACKUP * 64;\n\tczPacketReserve = Mem_Alloc(clgame.mempool, czPacketCapacity);\n\tclgame.entityReserveCount = GI->max_edicts;');
 const serverInit='Xash3DS/engine/server/sv_init.c';
 const serverMain='Xash3DS/engine/server/sv_main.c';
+if (fs.readFileSync(path.join(root,serverInit),'utf8').includes('static void *czServerBuffers[3]'))
+edit(serverInit,
+    '  czServerBuffers[slot]=Z_Realloc(czServerBuffers[slot],bytes);',
+    '  if(czServerBuffers[slot]) Z_Free(czServerBuffers[slot]);\n  czServerBuffers[slot]=Z_Malloc(bytes);');
 edit(serverInit,'svs.clients = Z_Malloc( sizeof( sv_client_t ) * sv_maxclients->integer );','svs.clients = CZSV_Buffer(0, sizeof( sv_client_t ) * sv_maxclients->integer );');
+if (!fs.readFileSync(path.join(root,serverInit),'utf8').includes('svs.packet_entities = CZSV_PacketHistory('))
 edit(serverInit,'svs.packet_entities = Z_Malloc( sizeof( entity_state_t ) * svs.num_client_entities );','svs.packet_entities = CZSV_Buffer(1, sizeof( entity_state_t ) * svs.num_client_entities );');
 edit(serverInit,'svs.baselines = Z_Malloc( sizeof( entity_state_t ) * GI->max_edicts );','svs.baselines = CZSV_Buffer(2, sizeof( entity_state_t ) * GI->max_edicts );');
 for(const field of ['clients','packet_entities','baselines']) edit(serverMain,'Mem_Free( svs.'+field+' );','/* Retained server '+field+' buffer is released at engine shutdown. */');
@@ -1129,7 +1792,8 @@ static size_t czServerCapacity[3];
 void *CZSV_Buffer(int slot, size_t bytes) {
  if(slot<0 || slot>=3) Sys_Error("Invalid server buffer");
  if(bytes>czServerCapacity[slot]) {
-  czServerBuffers[slot]=Z_Realloc(czServerBuffers[slot],bytes);
+  if(czServerBuffers[slot]) Z_Free(czServerBuffers[slot]);
+  czServerBuffers[slot]=Z_Malloc(bytes);
   czServerCapacity[slot]=bytes;
  }
  Q_memset(czServerBuffers[slot],0,bytes);
@@ -1143,6 +1807,49 @@ void CZSV_ReleaseBuffers(void) {
 }
 `);
 }
+
+// Packet history entries are accessed individually. Fixed-size chunks keep the
+// full history capacity without requiring one contiguous allocation on growth.
+edit(serverInit,
+    'svs.packet_entities = CZSV_Buffer(1, sizeof( entity_state_t ) * svs.num_client_entities );',
+    'svs.packet_entities = CZSV_PacketHistory(svs.num_client_entities);');
+edit('Xash3DS/engine/server/server.h',
+    'void SV_DeactivateServer( void );',
+    'void SV_DeactivateServer( void );\nentity_state_t *CZSV_PacketHistory(int count);\nentity_state_t *CZSV_PacketEntity(int index);');
+for (const name of ['sv_frame.c','sv_pmove.c']) {
+    const pathName='Xash3DS/engine/server/'+name;
+    const target=path.join(root,pathName);
+    const text=fs.readFileSync(target,'utf8');
+    const patched=text.replace(/&svs\.packet_entities\[([^\]\r\n]+)\]/g,'CZSV_PacketEntity($1)');
+    if (patched!==text) fs.writeFileSync(target,patched);
+}
+edit(serverInit,'void CZSV_ReleaseBuffers(void) {',`enum { CZ_PACKET_CHUNK = 64 };
+static entity_state_t **czPacketChunks;
+static int czPacketChunkCount;
+
+entity_state_t *CZSV_PacketHistory(int count)
+{
+ int chunks = (count + CZ_PACKET_CHUNK - 1) / CZ_PACKET_CHUNK;
+ if(chunks > czPacketChunkCount) {
+  czPacketChunks = Z_Realloc(czPacketChunks, (size_t)chunks * sizeof(*czPacketChunks));
+  while(czPacketChunkCount < chunks)
+   czPacketChunks[czPacketChunkCount++] = Z_Malloc(CZ_PACKET_CHUNK * sizeof(entity_state_t));
+ }
+ for(int i=0; i<chunks; ++i)
+  Q_memset(czPacketChunks[i],0,CZ_PACKET_CHUNK * sizeof(entity_state_t));
+ return chunks ? czPacketChunks[0] : NULL;
+}
+
+entity_state_t *CZSV_PacketEntity(int index)
+{
+ return &czPacketChunks[index / CZ_PACKET_CHUNK][index % CZ_PACKET_CHUNK];
+}
+
+void CZSV_ReleaseBuffers(void) {
+ for(int i=0; i<czPacketChunkCount; ++i) Z_Free(czPacketChunks[i]);
+ if(czPacketChunks) Z_Free(czPacketChunks);
+ czPacketChunks=NULL;
+ czPacketChunkCount=0;`);
 
 // BMP decoding has the same temporary image-pool lifetime as TGA/index expansion.
 edit('Xash3DS/engine/common/imagelib/img_bmp.c','#include "platform/ctr/cz3ds_diag.h"','#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_memory_diag.h"');
@@ -1195,3 +1902,203 @@ if (!wallpaperInput.includes('CZUI_WallpaperFrame();')) {
     if (!wallpaperInput.includes(marker)) throw Error('Wallpaper refresh point missing');
     fs.writeFileSync(inputFile,wallpaperInput.replace(marker,'CZUI_WallpaperFrame();\n\t'+marker));
 }
+
+// Keep repeat timing in the UI so holding a control never repeats other actions.
+{
+ const file=path.join(root,'Xash3DS/engine/platform/ctr/in_ctr.c');
+ const source=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
+ const needle='\tstatic qboolean menuTouch;\n\tif(hidKeysDown() & KEY_TOUCH)';
+ const replacement='\tstatic qboolean menuTouch;\n\tif (!keyboard_enabled) CZUI_SettingsHold(touch.px,touch.py,hidKeysHeld(),hidKeysDown());\n\tif(hidKeysDown() & KEY_TOUCH)';
+ if (!source.includes(replacement)) {
+  if (source.split(needle).length!==2) throw Error('Unexpected settings repeat input context');
+  fs.writeFileSync(file,source.replace(needle,replacement));
+ }
+}
+
+if (!fs.readFileSync(path.join(root,'csclient/cl_dll/studio/StudioModelRenderer.cpp'),'utf8').includes('const float floor = CZLAN_ShadowBoost'))
+edit('csclient/cl_dll/studio/StudioModelRenderer.cpp',
+    'const float lift = fmaxf(0.0f, 0.25f - peak);',
+    'const float floor = CVAR_GET_FLOAT("cz_player_shadow_lift") ? 0.42f : 0.25f;\n'
+    + '\t\t\tconst float lift = fmaxf(0.0f, floor - peak);');
+edit('csclient/cl_dll/studio/StudioModelRenderer.cpp',
+    '\t\tif (CVAR_GET_FLOAT("cz_player_shadow_lift"))\n\t\t{\n\t\t\tconst float peak =',
+    '\t\t{\n\t\t\tconst float peak =');
+
+// Normal runs record only lifecycle timings and fatal errors. Test fixtures and
+// an explicit SD flag retain full diagnostics.
+edit(startupDiag, 'static FILE *phase_log;',
+    'static FILE *phase_log;\nstatic int verboseLog;\nint CZDiag_Verbose(void) { return verboseLog; }');
+edit(startupDiag, '    CZDiag_Log("phase=main_enter',
+    '    verboseLog=readable(CZ_RUNTIME_ROOT "/cstrike/cz-test-mode.flag") || readable("sdmc:/3ds/cz3ds/cz-verbose-log.flag");\n'
+    + '    CZDiag_Log("phase=main_enter');
+edit(startupDiag, '    if (!phase_log) return;\n    fprintf(phase_log, "time_ms=%llu ", (unsigned long long)osGetTime());\n    va_list args;',
+    '    if (!phase_log) return;\n'
+    + '    const int keep=verboseLog || !strncmp(format,"phase=main_enter",16) || !strncmp(format,"phase=map_begin",15) ||\n'
+    + '        !strncmp(format,"phase=ui_ready",14) || !strncmp(format,"phase=process_exit",18) || !strncmp(format,"phase=match_frame_budget",24) || !strncmp(format,"phase=weapon_timing",19) ||\n'
+    + '        strstr(format,"fatal_error") || strstr(format,"allocation_failed") || strstr(format,"preflight_failed");\n'
+    + '    if (!keep && !CZReport_Active()) return;\n    va_list args;');
+edit(startupDiag, '    vfprintf(phase_log, format, args);\n    va_end(args);\n    fputc',
+    '    if (!keep) { va_end(args); return; }\n'
+    + '    fprintf(phase_log, "time_ms=%llu ", (unsigned long long)osGetTime());\n'
+    + '    vfprintf(phase_log, format, args);\n    va_end(args);\n    fputc');
+edit('Xash3DS/engine/common/sys_con.c','if( Sys_CheckParm( "-log" ) && host.developer != 0 )',
+    'if( CZDiag_Verbose() && Sys_CheckParm( "-log" ) && host.developer != 0 )');
+edit('Xash3DS/engine/platform/ctr/cz3ds_diag.h','int CZDiag_Begin(void);',
+    'int CZDiag_Begin(void);\nint CZDiag_Verbose(void);');
+
+// Count human reservations separately from engine and bot slots. Reconnects
+// reach gotnewcl before this check and keep their existing reservation.
+edit('Xash3DS/engine/server/sv_client.c',
+    '\t// find a client slot\n\tnewcl = NULL;',
+    '\tif (from.type != NA_LOOPBACK && Cvar_VariableInteger("cz_lan_match")) {\n'
+    + '\t\tint limit=bound(1,Cvar_VariableInteger("cz_human_limit"),5), humans=0;\n'
+    + '\t\tfor(int slot=0;slot<sv_maxclients->integer;++slot)\n'
+    + '\t\t\tif(svs.clients[slot].state>=cs_connected && !svs.clients[slot].fakeclient) ++humans;\n'
+    + '\t\tif(humans>=limit) {\n'
+    + '\t\t\tNetchan_OutOfBandPrint(NS_SERVER,from,"%s\\nThe host reached the player limit.\\n",errorpacket);\n'
+    + '\t\t\tNetchan_OutOfBandPrint(NS_SERVER,from,"disconnect\\n");\n\t\t\treturn;\n\t\t}\n\t}\n'
+    + '\t// find a client slot\n\tnewcl = NULL;');
+
+// Bound the delta history for high slot counts. The server already falls back
+// to a fresh snapshot when an older frame is outside the history ring.
+edit(serverInit,
+    'svs.num_client_entities = sv_maxclients->integer * SV_UPDATE_BACKUP * 64;',
+    'svs.num_client_entities = (sv_maxclients->integer > 10 ? 10 : sv_maxclients->integer) * SV_UPDATE_BACKUP * 64;');
+
+edit('csclient/cl_dll/studio/StudioModelRenderer.cpp', '#include "StudioModelRenderer.h"',
+    '#include "StudioModelRenderer.h"\nextern "C" int CZLAN_ShadowBoost(void);');
+edit('csclient/cl_dll/studio/StudioModelRenderer.cpp',
+    'const float floor = CVAR_GET_FLOAT("cz_player_shadow_lift") ? 0.42f : 0.25f;',
+    'const float floor = CZLAN_ShadowBoost() ? 0.42f : 0.25f;');
+
+// Empty and bot slots do not reserve eight 80 KB receive buffers. Allocate
+// only for a split packet in flight, then release on completion or teardown.
+const splitHeader='Xash3DS/engine/common/netchan.h';
+const splitSource='Xash3DS/engine/common/net_chan.c';
+edit(splitHeader, '\tbyte data[NET_MAX_PAYLOAD];\n\tbyte received;',
+    '\tbyte *data;\n\tbyte received;');
+edit(splitSource, '\tp = &ns->packets[packet->id & NETSPLIT_BACKUP_MASK];',
+    '\tif (!packet->count || packet->index >= packet->count || !packet->part || packet->length > NET_MAX_PAYLOAD ||\n'
+    + '\t\tpacket->part > NET_MAX_PAYLOAD || (size_t)packet->part * packet->index + *length - NETSPLIT_HEADER_SIZE > NET_MAX_PAYLOAD) return false;\n'
+    + '\tp = &ns->packets[packet->id & NETSPLIT_BACKUP_MASK];\n'
+    + '\tif (!p->data) {\n\t\tp->data=malloc(NET_MAX_PAYLOAD);\n\t\tif (!p->data) return false;\n\t\tQ_memset(p->data,0,NET_MAX_PAYLOAD);\n\t}');
+edit(splitSource, '\t\tQ_memcpy( data, p->data, len );\n\t\treturn true;',
+    '\t\tQ_memcpy( data, p->data, len );\n\t\tfree(p->data);\n\t\tp->data=NULL;\n\t\treturn true;');
+edit(splitSource, 'void Netchan_Clear( netchan_t *chan )\n{\n\tint\ti;',
+    'void Netchan_Clear( netchan_t *chan )\n{\n\tint\ti;\n'
+    + '\tfor (i=0;i<NETSPLIT_BACKUP;++i) {\n'
+    + '\t\tfree(chan->netsplit.packets[i].data);\n'
+    + '\t\tQ_memset(&chan->netsplit.packets[i],0,sizeof(chan->netsplit.packets[i]));\n\t}');
+edit('Xash3DS/engine/server/sv_client.c', '\t*newcl = temp;\n\n\tif( sv_maxclients->integer == 1 ) // restore physinfo for singleplayer',
+    '\tif(newcl!=&temp) Netchan_Clear(&newcl->netchan);\n\t*newcl = temp;\n\n\tif( sv_maxclients->integer == 1 ) // restore physinfo for singleplayer');
+
+// Large local Wi-Fi sessions use the same ring depth as offline matches.
+// Older deltas outside the ring already trigger a complete snapshot.
+edit(serverInit,
+    '(svgame.globals->maxClients == 1 || !NET_CZActive())',
+    '(svgame.globals->maxClients >= 10 || !NET_CZActive())');
+
+{
+ const file=path.join(root,'Xash3DS/engine/platform/ctr/in_ctr.c');
+ const source=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
+ const needle='\t\tmenuTouch = CZUI_Wake()';
+ const replacement='\t\tif (CZUI_NameTouch(touch.px,touch.py)) {menuTouch=true;old_touch=touch;return;}\n\t\tmenuTouch = CZUI_Wake()';
+ if(!source.includes(replacement)) {
+  if(source.split(needle).length!==2) throw Error('Name keyboard touch context missing');
+  fs.writeFileSync(file,source.replace(needle,replacement));
+ }
+}
+
+// Spread the full AI updates of players spawned together over three frames.
+// Preserve the stock command interval and full-think interval for each bot.
+edit('regamelite/game_shared/bot/bot.cpp',
+    'm_flNextFullBotThink = gpGlobals->time + g_flBotFullThinkInterval;\n\tm_flPreviousCommandTime = gpGlobals->time;',
+    'm_flNextFullBotThink = gpGlobals->time + g_flBotFullThinkInterval\n'
+    + '\t\t- (m_id % 3) * g_flBotCommandInterval;\n\tm_flPreviousCommandTime = gpGlobals->time;');
+
+edit('Xash3DS/engine/common/host.c',
+    '\tHost_ServerFrame (); // server frame\n\n\tif ( !Host_IsDedicated() )\n\t\tHost_ClientFrame (); // client frame',
+    '\tconst double serverBegin = Sys_DoubleTime();\n'
+    + '\tHost_ServerFrame (); // server frame\n'
+    + '\tconst double clientBegin = Sys_DoubleTime();\n'
+    + '\tif ( !Host_IsDedicated() )\n\t\tHost_ClientFrame (); // client frame\n'
+    + '\tCZPerf_Frame(serverBegin, clientBegin, Sys_DoubleTime());');
+
+// Multiple handheld clients can share a host address under emulation or NAT.
+// On the local Wi-Fi transport the peer's full UDP endpoint identifies its slot.
+{
+ const serverClient='Xash3DS/engine/server/sv_client.c';
+ const match='NET_CompareBaseAdr( from, cl->netchan.remote_address ) && ( cl->netchan.qport == qport || from.port == cl->netchan.remote_address.port )';
+ const file=path.join(root,serverClient);
+ const source=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
+ const exact='(NET_CZActive() ? NET_CompareAdr(from, cl->netchan.remote_address) : ('+match+'))';
+ if(!source.includes(exact)) {
+  if(source.split(match).length!==3)throw Error('Unexpected LAN reconnect context');
+  fs.writeFileSync(file,source.replaceAll(match,exact));
+ }
+}
+edit('Xash3DS/engine/server/sv_main.c', '#include "common.h"',
+    '#include "common.h"\n#include "platform/ctr/cz_lan.h"');
+edit('Xash3DS/engine/server/sv_main.c',
+    '\t\t\tif( cl->netchan.qport != qport )\n\t\t\t\tcontinue;',
+    '\t\t\tif( cl->netchan.qport != qport || (NET_CZActive() && cl->netchan.remote_address.port != net_from.port) )\n\t\t\t\tcontinue;');
+edit('Xash3DS/engine/server/sv_client.c',
+    '// bots don\'t have a real ping\n\tif( cl->fakeclient )',
+    '// Bots and the local listen host never traverse the network.\n\tif( cl->fakeclient || NET_IsLocalAddress(cl->netchan.remote_address) )');
+edit('Xash3DS/engine/common/system.c',
+    'void Sys_Quit( void )\n{\n\tMsgDev',
+    'void Sys_Quit( void )\n{\n\tif (!host.crashed && host.framecount > 2) {\n'
+    + '\t\textern void CZUI_Quitting(void);\n\t\tCZUI_Quitting();\n\t}\n\tMsgDev');
+edit('regamelite/dlls/bot/states/cs_bot_buy.cpp',
+    'const float waitToBuyTime = 2.0f; // 0.25f;',
+    'const float waitToBuyTime = 2.0f + (me->entindex() % 5) * 0.09f;');
+
+// Diversify quiet hunts while keeping objective and noise investigation priority.
+const huntState = "regamelite/dlls/bot/states/cs_bot_hunt.cpp";
+edit("regamelite/dlls/bot/cs_bot.h",
+    "void ClearHuntArea() { m_huntArea = NULL; }\nprivate:\n\tCNavArea *m_huntArea;",
+    "void ClearHuntArea() { m_huntArea = NULL; m_nextQuietSweep = 0.0f; }\nprivate:\n\tCNavArea *m_huntArea;\n\tfloat m_nextQuietSweep = 0.0f;");
+edit("regamelite/dlls/bot/states/cs_bot_hunt.cpp",
+    "\t// listen for enemy noises",
+    "\tconst float quietTime = Q_min(ctrl->GetElapsedRoundTime(), me->GetTimeSinceLastSawEnemy());\n\tif (me->IsNoiseHeard()) m_nextQuietSweep = gpGlobals->time + 25.0f;\n\n\t// listen for enemy noises");
+edit("regamelite/dlls/bot/states/cs_bot_hunt.cpp",
+    "\t\tm_huntArea = NULL;\n\t\tfloat oldest = 0.0f;",
+    "\t\tconst CNavArea *previous = m_huntArea;\n\t\tm_huntArea = NULL;\n\t\t// Search a known map region after a long silence. Normal sight and sound\n\t\t// still determine whether the bot discovers a player there.\n\t\tif (quietTime >= 90.0f && gpGlobals->time >= m_nextQuietSweep)\n\t\t{\n\t\t\tm_nextQuietSweep = gpGlobals->time + RANDOM_FLOAT(25.0f, 30.0f);\n\t\t\tconst float chance = Q_min(0.65f, 0.20f + (quietTime - 90.0f) * 0.006f);\n\t\t\tif (RANDOM_FLOAT(0.0f, 1.0f) < chance)\n\t\t\t{\n\t\t\t\tconst char *classname = me->m_iTeam == CT ? \"info_player_deathmatch\" : \"info_player_start\";\n\t\t\t\tCBaseEntity *spawn = NULL;\n\t\t\t\tCNavArea *target = NULL;\n\t\t\t\tint candidates = 0;\n\t\t\t\twhile ((spawn = UTIL_FindEntityByClassname(spawn, classname)) != NULL)\n\t\t\t\t{\n\t\t\t\t\tCNavArea *area = TheNavAreaGrid.GetNearestNavArea(&spawn->pev->origin);\n\t\t\t\t\tif (area && area != previous && area != me->GetLastKnownArea() &&\n\t\t\t\t\t\tRANDOM_LONG(1, ++candidates) == 1)\n\t\t\t\t\t\ttarget = area;\n\t\t\t\t}\n\t\t\t\tif (target && me->ComputePath(target, NULL, SAFEST_ROUTE))\n\t\t\t\t{\n\t\t\t\t\tm_huntArea = target;\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tfloat oldest = -1.0f;\n\t\tCNavArea *fallback = NULL;\n\t\tfloat fallbackAge = -1.0f;");
+
+edit(huntState, '\t\tint areaCount = 0;\n\t\tconst float minSize = 150.0f;',
+    '\t\t// Prefer open areas with several approaches.\n\t\tconst float minSize = 150.0f;');
+edit(huntState, '\t\t\t++areaCount;\n\n\t\t\t// skip the small areas',
+    '\t\t\tif (area == previous || area == me->GetLastKnownArea()) continue;\n'
+    + '\t\t\tconst float age = gpGlobals->time - area->GetClearedTimestamp(me->m_iTeam - 1);\n'
+    + '\t\t\tif (age > fallbackAge) { fallback = area; fallbackAge = age; }\n\n\t\t\t// skip the small areas');
+edit(huntState, '\t\t\t// keep track of the least recently cleared area\n\t\t\tfloat age = gpGlobals->time - area->GetClearedTimestamp(me->m_iTeam - 1);',
+    '\t\t\t// Rank eligible large areas by time since clearing.');
+{
+ const file=path.join(root,huntState);
+ const source=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
+ const first=source.indexOf('\t\t// if all the areas were too small');
+ const end=source.indexOf('\t\tif (m_huntArea != NULL)',first);
+ if (first>=0 && end>first)
+   fs.writeFileSync(file,source.slice(0,first)+'\t\tif (!m_huntArea) m_huntArea = fallback;\n\n'+source.slice(end));
+ else if (!source.includes('if (!m_huntArea) m_huntArea = fallback;'))
+   throw Error('Missing hunt fallback context');
+}
+
+// Record successful client map preparation and reserve one ammo purchase for configured Auto-buy.
+edit("Xash3DS/engine/client/cl_main.c",
+    " cl.video_prepped = true;",
+    " cl.video_prepped = true;\n\tCZUI_RecordMap(clgame.mapname);");
+edit("regamelite/dlls/player.cpp",
+    "\t\tAutoBuyInfoStruct *commandInfo = GetAutoBuyCommandInfo(command);\n\n\t\tif (ShouldExecuteAutoBuyCommand(commandInfo, boughtPrimary, boughtSecondary))",
+    "\t\tAutoBuyInfoStruct *commandInfo = GetAutoBuyCommandInfo(command);\n\t\tif (commandInfo && !Q_strncmp(string, \"cz_reserve \", 11) &&\n\t\t\t(commandInfo->m_class & (AUTOBUYCLASS_PRIMARY | AUTOBUYCLASS_SECONDARY)) &&\n\t\t\t!(commandInfo->m_class & (AUTOBUYCLASS_AMMO | AUTOBUYCLASS_SHIELD)))\n\t\t{\n\t\t\tWeaponInfoStruct *weapon = GetWeaponInfo(AliasToWeaponID(command));\n\t\t\tif (weapon && m_iAccount < weapon->cost + weapon->clipCost) continue;\n\t\t}\n\t\tif (ShouldExecuteAutoBuyCommand(commandInfo, boughtPrimary, boughtSecondary))");
+
+// Route the standard A-button scope tap using the client's active weapon notification.
+edit("csclient/cl_dll/hud/ammo.cpp",
+    "static bool czReportedArmed;\nint CHudAmmo::VidInit(void)\n{\n\tczReportedArmed = false;",
+    "extern \"C\" void CZUI_SetScopeWeapon(int capable);\nstatic bool czReportedArmed;\nint CHudAmmo::VidInit(void)\n{\n\tCZUI_SetScopeWeapon(0);\n\tczReportedArmed = false;");
+edit("csclient/cl_dll/hud/ammo.cpp",
+    "\tif ( iId < 1 )\n\t{\n\t\tSetCrosshair(0, nullrc, 0, 0, 0);",
+    "\tif ( iId < 1 )\n\t{\n\t\tif (iId == -1 && iClip == -1) CZUI_SetScopeWeapon(0);\n\t\tSetCrosshair(0, nullrc, 0, 0, 0);");
+edit("csclient/cl_dll/hud/ammo.cpp",
+    "\tm_pWeapon = pWeapon;\n\tif (!czReportedArmed",
+    "\tm_pWeapon = pWeapon;\n\tCZUI_SetScopeWeapon(iId == WEAPON_AWP || iId == WEAPON_SCOUT || iId == WEAPON_G3SG1 ||\n\t\tiId == WEAPON_SG550 || iId == WEAPON_AUG || iId == WEAPON_SG552);\n\tif (!czReportedArmed");

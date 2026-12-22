@@ -1,4 +1,6 @@
 #include "common.h"
+#include "client.h"
+#include "server.h"
 #include <3ds.h>
 #include <malloc.h>
 #include "cz3ds_diag.h"
@@ -49,4 +51,38 @@ void CZPerf_Report(void)
     perfReports++;
     CZDiag_Log("phase=weapon_timing event=%s event_ms=%.2f sound=%s sound_ms=%.2f",
         eventPeak.name, eventPeak.seconds * 1000.0, audioPeak.name, audioPeak.seconds * 1000.0);
+}
+
+/* Summarize whole play intervals, with no writes from the frame timer itself. */
+void CZPerf_Frame(double begin, double client, double end)
+{
+    static double last, elapsed, serverTotal, clientTotal, worst;
+    static unsigned frames, slow, reports;
+    static int spawn = -1;
+    if (!SV_Active() || cls.state != ca_active || !cl.video_prepped || !cl.audio_prepped) {
+        last = 0;
+        return;
+    }
+    if (spawn != svs.spawncount) {
+        spawn = svs.spawncount;
+        last = elapsed = serverTotal = clientTotal = worst = 0;
+        frames = slow = reports = 0;
+    }
+    const double delta = last ? begin - last : 0;
+    last = begin;
+    // Drop map loads, app suspension and debugger pauses from gameplay windows.
+    if (delta <= 0 || delta > 1.0 || reports >= 18) return;
+    ++frames;
+    slow += delta > 0.040;
+    elapsed += delta;
+    serverTotal += client - begin;
+    clientTotal += end - client;
+    if (delta > worst) worst = delta;
+    if (elapsed < 10.0) return;
+    CZDiag_Log("phase=match_frame_budget slots=%d wifi=%d fps=%.1f over_40ms=%u/%u worst_ms=%.1f server_ms=%.1f client_ms=%.1f",
+        svgame.globals->maxClients, Cvar_VariableInteger("cz_lan_match"), frames / elapsed,
+        slow, frames, worst * 1000.0, serverTotal * 1000.0 / frames, clientTotal * 1000.0 / frames);
+    elapsed = serverTotal = clientTotal = worst = 0;
+    frames = slow = 0;
+    ++reports;
 }

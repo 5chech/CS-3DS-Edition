@@ -122,3 +122,4 @@ int CZUI_UpdateNetworkBusy(void)
 {
     return updateRequest.thread!=NULL;
 }
+

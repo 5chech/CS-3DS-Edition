@@ -5,7 +5,7 @@
 extern "C" {
 #endif
 void CZUI_ScoreBegin(void);
-void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team);
+void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team, int dead, int local);
 void CZUI_ScoreEnd(void);
 void CZUI_Refresh(void);
 void CZUI_Notice(const char *message);
@@ -13,9 +13,14 @@ void CZUI_PanelHold(int x,int y);
 void CZUI_PanelRelease(void);
 int CZLAN_LobbyMessage(const char *name,int size,void *data);
 void CZUI_SetContext(int context);
+int CZUI_NameTouch(int x,int y);
 int CZUI_Gameplay(void);
 int CZUI_KeyboardHit(int x, int y, int keyboard);
 void CZUI_Loading(const char *message);
+void CZUI_Quitting(void);
+void CZUI_RecordMap(const char *name);
+void CZUI_SetScopeWeapon(int capable);
+void CZUI_ScopeTap(void);
 void CZUI_AudioCacheProgress(const char *message,unsigned percent);
 void CZUI_SetMenu(int slots, const char *text, int isBuy);
 void CZUI_ClearMenu(void);
@@ -30,6 +35,7 @@ void CZUI_Intermission(int active);
 void CZCS_WeaponSwitch(void);
 unsigned CZUI_FrontKeys(unsigned down);
 unsigned CZUI_OptionKeys(unsigned down);
+void CZUI_SettingsHold(int x,int y,unsigned held,unsigned down);
 void CZUI_TopMenu(int active);
 void CZUI_WallpaperFrame(void);
 void CZUI_OpenQuitDialog(void);

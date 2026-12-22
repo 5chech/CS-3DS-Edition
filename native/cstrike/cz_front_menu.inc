@@ -1,7 +1,7 @@
 /* Front menu. Drawing and input share the same card geometry. */
 enum { FRONT_PLAY, FRONT_HOST, FRONT_JOIN, FRONT_SETTINGS, FRONT_BACK,
        FRONT_CATEGORY, FRONT_MAP, FRONT_RANDOM_MAP, FRONT_NUMBER, FRONT_PICK,
-       FRONT_DIFFICULTY, FRONT_TEAM, FRONT_START, FRONT_KEYBOARD, FRONT_POWER, FRONT_CANCEL, FRONT_QUIT, FRONT_INFO,
+       FRONT_DIFFICULTY, FRONT_TEAM, FRONT_START, FRONT_KEYBOARD, FRONT_POWER, FRONT_CANCEL, FRONT_QUIT, FRONT_INFO, FRONT_LIMIT, FRONT_ASSISTS,
        FRONT_REFRESH, FRONT_ADDRESS, FRONT_PEER, FRONT_DIGIT, FRONT_CONNECT };
 enum { GROUP_BOMB, GROUP_HOSTAGE, GROUP_VIP, GROUP_ALL, GROUP_RECENT };
 enum { ART_PLAY, ART_HOST, ART_JOIN, ART_BOMB, ART_HOSTAGE, ART_VIP, ART_FALLBACK, ART_COUNT };
@@ -31,7 +31,7 @@ static const char *const frontGroups[] = {
     "Bomb Defusal", "Hostage Rescue", "VIP Escort", "All Maps", "Recent"
 };
 static const char *const frontBotLabels[] = { "Off", "Easy", "Normal", "Hard", "Expert" };
-static const char *const frontTeamLabels[] = { "1v1", "2v2", "3v3" };
+static const char *const frontTeamLabels[] = { "1v1", "2v2", "3v3", "4v4", "5v5" };
 static int frontArtTried;
 static uint16_t *frontArtwork;
 typedef struct { char name[32]; uint16_t pixels[MAP_W*MAP_H]; } MapArt;
@@ -55,11 +55,13 @@ static void FreeFrontArtwork(void)
     frontArtTried = mapArtTried = 0;
 }
 
+static void OpenMatchAssists(void);
+
 static int IsFrontPage(void)
 {
     return !gameplay && !loading[0] &&
         (page == PAGE_MAIN || page == PAGE_MODES || page == PAGE_MAPS ||
-         page == PAGE_SETUP || page == PAGE_EXIT_APP);
+         page == PAGE_SETUP || page == PAGE_EXIT_APP || page == PAGE_PLAYER_LIMIT);
 }
 
 static void FrontPage(int next)
@@ -91,8 +93,34 @@ static void CloseQuitDialog(void)
     frontFocus=quitReturnFocus;
 }
 
-static void RememberMap(int map)
+static void LoadRecentMaps(void)
 {
+    const char *cursor=Cvar_VariableString("cz_recent_maps");
+    recentCount=0;
+    while (*cursor && recentCount<MAPS_PER_PAGE) {
+        const char *end=strchr(cursor,',');
+        size_t length=end ? (size_t)(end-cursor) : strlen(cursor);
+        for (int map=0;map<CZLAN_MapCount();++map) {
+            const char *name=CZLAN_MapName(map);
+            if (strlen(name)!=length || strncmp(name,cursor,length)) continue;
+            int i=0;
+            while (i<recentCount && recentMaps[i]!=map) ++i;
+            if (i==recentCount) recentMaps[recentCount++]=map;
+            break;
+        }
+        if (!end) break;
+        cursor=end+1;
+    }
+}
+
+void CZUI_RecordMap(const char *name)
+{
+    if (!name || !Cvar_FindVar("cz_recent_maps")) return;
+    int map=0;
+    while (map<CZLAN_MapCount() && strcmp(CZLAN_MapName(map),name)) ++map;
+    if (map==CZLAN_MapCount()) return;
+    LoadRecentMaps();
+    if (recentCount && recentMaps[0]==map) return;
     int old = 0;
     while (old < recentCount && recentMaps[old] != map) ++old;
     if (old == recentCount && recentCount < (int)(sizeof(recentMaps) / sizeof(recentMaps[0])))
@@ -100,12 +128,22 @@ static void RememberMap(int map)
     if (old >= recentCount) old = recentCount - 1;
     for (int i = old; i > 0; --i) recentMaps[i] = recentMaps[i - 1];
     recentMaps[0] = map;
+    char list[6*32];
+    size_t used=0;
+    for (int i=0;i<recentCount;++i) {
+        int size=snprintf(list+used,sizeof(list)-used,"%s%s",i ? "," : "",CZLAN_MapName(recentMaps[i]));
+        if (size<0 || (size_t)size>=sizeof(list)-used) return;
+        used+=(size_t)size;
+    }
+    Cvar_Set("cz_recent_maps",list);
+    Host_WriteConfig();
 }
 
 static int FrontMaps(int *output)
 {
     int count = 0;
     if (frontGroup == GROUP_RECENT) {
+        LoadRecentMaps();
         for (int i = 0; i < recentCount; ++i) output[count++] = recentMaps[i];
         return count;
     }
@@ -164,15 +202,19 @@ static int FrontCards(FrontCard *cards)
     } else if (page == PAGE_EXIT_APP) {
         CARD(12,112,144,34,FRONT_CANCEL,0,-1,"Cancel");
         CARD(164,112,144,34,FRONT_QUIT,0,-1,"Close game");
+    } else if (page == PAGE_PLAYER_LIMIT) {
+        CARD(252,4,56,24,FRONT_BACK,0,-1,"Back");
     } else {
-        CARD(12,194,296,34,FRONT_START,0,-1,wifiHost ? "Host match" : "Start game");
-        CARD(12,40,296,72,FRONT_PICK,0,ART_FALLBACK,CZLAN_MapName(MapIndex()));
+        CARD(12,204,296,32,FRONT_START,0,-1,wifiHost ? "Host Wi-Fi match" : "Start game");
+        CARD(12,37,296,62,FRONT_PICK,0,ART_FALLBACK,CZLAN_MapName(MapIndex()));
+        if (wifiHost) CARD(12,103,146,28,FRONT_LIMIT,0,-1,"Change max players");
+        CARD(wifiHost ? 162 : 12,103,wifiHost ? 146 : 296,28,FRONT_ASSISTS,0,-1,"Change assists");
         if (CZLAN_MapBots(MapIndex())) {
             for (int i = 0; i < 5; ++i)
-                CARD(12+i*60,121,56,28,FRONT_DIFFICULTY,i-1,-1,frontBotLabels[i]);
-        } else CARD(12,121,296,28,FRONT_INFO,0,-1,"Bot navigation unavailable");
-        for (int i = 0; i < 3; ++i)
-            CARD(12+i*100,157,96,28,FRONT_TEAM,i+1,-1,frontTeamLabels[i]);
+                CARD(12+i*60,135,56,28,FRONT_DIFFICULTY,i-1,-1,frontBotLabels[i]);
+        } else CARD(12,135,296,28,FRONT_INFO,0,-1,"Bot navigation unavailable");
+        for (int i = 0; i < 5; ++i)
+            CARD(12+i*60,167,56,28,FRONT_TEAM,i+1,-1,frontTeamLabels[i]);
         CARD(252,4,56,24,FRONT_BACK,0,-1,"Back");
     }
 #undef CARD
@@ -345,12 +387,18 @@ static void DrawFront(uint16_t *p)
     if (page != PAGE_EXIT_APP) LoadFrontArtwork();
     const char *heading = page == PAGE_MAIN ? "COUNTER STRIKE" :
         page == PAGE_MODES ? "CHOOSE GAME" : page == PAGE_MAPS ? "CHOOSE MAP" :
-        page == PAGE_EXIT_APP ? "CLOSE GAME" : "MATCH SETUP";
+        page == PAGE_EXIT_APP ? "CLOSE GAME" : page == PAGE_PLAYER_LIMIT ? "MAXIMUM PLAYERS" : "MATCH SETUP";
     int titleWidth = 212;
     for (int i = 0; i < count; ++i)
         if (cards[i].y == HEADER_Y && cards[i].x-18 < titleWidth)
             titleWidth = cards[i].x-18;
     FrontHeader(p,heading,titleWidth);
+    if (page==PAGE_PLAYER_LIMIT) {
+        Frame(p,12,44,296,93,PANEL,BRASS,BRASS);
+        Label(p,24,59,272,"5 players including the host",AMBER);
+        Label(p,24,82,272,"Larger Wi-Fi matches are planned",PAPER);
+        Label(p,24,97,272,"as 3DS performance improves.",PAPER);
+    }
     if (page == PAGE_MAPS || page == PAGE_SETUP) LoadMapArtwork(page == PAGE_MAPS);
 
     for (int i = 0; i < count; ++i) {
@@ -380,14 +428,14 @@ static void DrawFront(uint16_t *p)
             HeaderIcon(p,card->x,card->y,card->action,color);
         } else if (card->action == FRONT_PICK) {
             int x = card->x+card->w-102;
-            FitLabel(p,x,card->y+24,94,card->label,color);
-            Label(p,x,card->y+40,94,"Change map",DIM);
+            FitLabel(p,x,card->y+19,94,card->label,color);
+            Label(p,x,card->y+35,94,"Change map",DIM);
         } else if (card->action == FRONT_RANDOM_MAP) {
             LargeLabel(p,card->x+card->w/2-TextWidth("?"),card->y+25,"?",color);
             Label(p,card->x+(card->w-TextWidth(card->label))/2,card->y+card->h-15,card->w-10,card->label,color);
         } else if (card->action == FRONT_NUMBER) {
             char number[6];
-            snprintf(number,sizeof(number),"%d",card->value+1);
+            snprintf(number,sizeof(number),"%d",card->value+(card->action == FRONT_NUMBER));
             Label(p,card->x+(card->w-TextWidth(number))/2,labelTop,card->w-4,number,color);
         } else if (card->action == FRONT_CATEGORY && card->value < GROUP_ALL) {
             const char *const lines[][2] = { {"Bomb","Defusal"}, {"Hostage","Rescue"}, {"VIP","Assassination"} };
@@ -415,7 +463,8 @@ static void DrawFront(uint16_t *p)
 
 static void FrontBack(void)
 {
-    if (page == PAGE_JOIN) { CZLAN_Cancel(); FrontPage(PAGE_MAIN); }
+    if (page==PAGE_PLAYER_LIMIT) FrontPage(PAGE_SETUP);
+    else if (page == PAGE_JOIN) { CZLAN_Cancel(); FrontPage(PAGE_MAIN); }
     else if (page == PAGE_ADDRESS) { FrontPage(PAGE_JOIN); CZLAN_Scan(); }
     else if (page == PAGE_MODES && editingMap) {
         editingMap = 0;
@@ -433,6 +482,7 @@ static void ActivateFront(const FrontCard *card)
     switch (card->action) {
     case FRONT_PLAY: case FRONT_HOST:
         wifiHost = card->action == FRONT_HOST;
+        teamSize = DEFAULT_TEAM_SIZE;
         editingMap = 0;
         FrontPage(PAGE_MODES);
         break;
@@ -443,7 +493,11 @@ static void ActivateFront(const FrontCard *card)
     case FRONT_BACK: FrontBack(); break;
     case FRONT_INFO: break;
     case FRONT_REFRESH: CZLAN_Scan(); break;
-    case FRONT_ADDRESS: CZLAN_Cancel(); FrontPage(PAGE_ADDRESS); break;
+    case FRONT_ADDRESS:
+        CZLAN_Cancel();
+        if (!joinAddress[0] && CZCS_PrefillIP()) snprintf(joinAddress,sizeof(joinAddress),"192.168.");
+        FrontPage(PAGE_ADDRESS);
+        break;
     case FRONT_PEER: CZLAN_Join(card->value); break;
     case FRONT_CONNECT: {
         netadr_t address;
@@ -489,6 +543,8 @@ static void ActivateFront(const FrontCard *card)
     case FRONT_CANCEL: CloseQuitDialog(); break;
     case FRONT_QUIT: Cbuf_AddText("quit\n"); break;
     case FRONT_TEAM: teamSize = card->value; break;
+    case FRONT_LIMIT: FrontPage(PAGE_PLAYER_LIMIT); break;
+    case FRONT_ASSISTS: OpenMatchAssists(); break;
     case FRONT_DIFFICULTY:
         if (card->value == -1 && difficulty == 0 && host.realtime < debugUntil) {
             difficulty = -2;
@@ -496,9 +552,8 @@ static void ActivateFront(const FrontCard *card)
         } else difficulty = card->value;
         break;
     case FRONT_START:
-        if (CZLAN_Start(MapIndex(),teamSize,difficulty,wifiHost)) {
+        if (CZLAN_Start(MapIndex(),teamSize,difficulty,wifiHost,CZLAN_MAX_HUMANS)) {
             UpdateCancel(1);
-            RememberMap(MapIndex());
             FrontPage(PAGE_MAIN);
         } else FrontPage(PAGE_JOIN);
         break;
@@ -526,6 +581,13 @@ static int FrontTouch(int x, int y)
     return 0;
 }
 
+static int FrontMapPageCount(void)
+{
+    int maps[CZLAN_MapCount()+1];
+    int count=FrontMaps(maps);
+    return (count+(count>1)+MAPS_PER_PAGE-1)/MAPS_PER_PAGE;
+}
+
 static unsigned WallpaperKeys(unsigned down);
 
 unsigned CZUI_FrontKeys(unsigned down)
@@ -533,6 +595,16 @@ unsigned CZUI_FrontKeys(unsigned down)
     unsigned optionKeys = WallpaperKeys(down);
     if (optionKeys) return optionKeys;
     if (!IsFrontPage() && page != PAGE_JOIN && page != PAGE_ADDRESS) return 0;
+    unsigned shoulders=down & (KEY_L|KEY_R);
+    if (page==PAGE_MAPS && shoulders) {
+        int next=frontOffset/MAPS_PER_PAGE+((shoulders==KEY_R)-(shoulders==KEY_L));
+        if (next>=0 && next<FrontMapPageCount() && next!=frontOffset/MAPS_PER_PAGE) {
+            frontOffset=next*MAPS_PER_PAGE;
+            frontFocusVisible=1;
+            FrontPage(PAGE_MAPS);
+        }
+        return shoulders;
+    }
     unsigned keys = down & (KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT | KEY_A | KEY_B);
     if (!keys) return 0;
     frontFocusVisible = 1;

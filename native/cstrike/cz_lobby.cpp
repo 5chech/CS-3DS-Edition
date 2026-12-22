@@ -28,7 +28,7 @@ void CZLobby_Reset() {
  recovering=false;
  memset(sampled,0,sizeof(sampled));
  memset(ready,0,sizeof(ready));memset(ownedFreeze,0,sizeof(ownedFreeze));memset(lastTeam,-1,sizeof(lastTeam));
- message=REG_USER_MSG("CZLobby",11);
+ message=REG_USER_MSG("CZLobby",18);
  CVAR_SET_FLOAT("cz_join_open",1);
  CVAR_SET_FLOAT("bot_stop",CZLobby_Waiting() || CVAR_GET_FLOAT("cz_neutral_bots") ? 1 : 0);
  CZDiag_Log("phase=lobby_reset enabled=%d neutral=%.0f",enabled,CVAR_GET_FLOAT("cz_neutral_bots"));
@@ -105,18 +105,19 @@ bool CZLobby_Think() {
  if(enabled && gpGlobals->time>=nextUpdate) {
   nextUpdate=gpGlobals->time+0.5f;
   int eligible,countReady,potential;Counts(eligible,countReady,potential);
-  int humans=0,readyMask=0;
+  unsigned humans=0,readyMask=0;
   for(int i=1;i<=gpGlobals->maxClients;++i) {
    CBasePlayer *p=Player(i);
-   if(p && !p->IsBot()){humans|=1<<(i-1);if(ready[i])readyMask|=1<<(i-1);}
+   if(p && !p->IsBot()){humans|=1u<<(i-1);if(ready[i])readyMask|=1u<<(i-1);}
   }
   for(int i=1;i<=gpGlobals->maxClients;++i) {
    CBasePlayer *p=Player(i);if(!p || p->IsBot())continue;
    MESSAGE_BEGIN(MSG_ONE,message,NULL,p->pev);
-   WRITE_BYTE(1); WRITE_BYTE(CZLobby_Waiting()); WRITE_BYTE(joining); WRITE_BYTE(i==1);
+   WRITE_BYTE(2); WRITE_BYTE(CZLobby_Waiting()); WRITE_BYTE(joining); WRITE_BYTE(i==1);
    WRITE_BYTE(ready[i]); WRITE_BYTE(eligible); WRITE_BYTE(countReady);
    WRITE_BYTE(eligible>=2 && eligible==countReady && eligible==potential);
-   WRITE_BYTE(humans); WRITE_BYTE(readyMask); WRITE_BYTE(Eligible(p)); MESSAGE_END();
+   WRITE_LONG(humans); WRITE_LONG(readyMask); WRITE_BYTE(Eligible(p));
+   WRITE_BYTE(CVAR_GET_FLOAT("cz_player_shadow_lift")!=0); MESSAGE_END();
   }
  }
  return CZLobby_Waiting();
@@ -136,12 +137,13 @@ bool CZLobby_BalanceBots() {
  }
  // Preserve the listen host as player 1 before any bot can claim a slot.
  if(humans==0)return true;
- const int cap=gpGlobals->maxClients/2;
+ const int target=(int)CVAR_GET_FLOAT("cz_team_target");
+ const int cap=target>0 ? target : gpGlobals->maxClients/2;
  if(ct>=cap && t>=cap)balanceUntil=0;
  static int lastCT=-1,lastT=-1,lastHumans=-1,lastBots=-1;
  if(ct!=lastCT || t!=lastT || humans!=lastHumans || bots!=lastBots) {
   lastCT=ct;lastT=t;lastHumans=humans;lastBots=bots;
-  CZDiag_Log("phase=lan_population humans=%d bots=%d target=%d ct=%d t=%d",humans,bots,gpGlobals->maxClients-humans,ct,t);
+  CZDiag_Log("phase=lan_population humans=%d bots=%d target=%d ct=%d t=%d",humans,bots,Q_max(0,cap*2-humans),ct,t);
  }
  if(ct>cap){UTIL_KickBotFromTeam(CT);return true;}
  if(t>cap){UTIL_KickBotFromTeam(TERRORIST);return true;}

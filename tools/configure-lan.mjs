@@ -19,7 +19,7 @@ export function configureLan(root) {
  const hash=createHash('sha256'); for(const f of sources)hash.update(f).update(fs.readFileSync(f));
  const dataDigest=createHash('sha256').update(JSON.stringify(maps)); for(const f of ['BotProfile.db','BotChatter.db'])dataDigest.update(fs.readFileSync('Half-Life/czero/'+f)); const dataHash=dataDigest.digest('hex').slice(0,12);
  const identity='cs-0026-'+hash.digest('hex').slice(0,12)+'-'+dataHash;
- for(const f of ['cz_lan.c','cz_lan.h'])fs.copyFileSync('native/cstrike/'+f,path.join(root,'Xash3DS/engine/platform/ctr',f));
+ for(const f of ['cz_lan.c','cz_lan.h','cz_nav_batch.inc'])fs.copyFileSync('native/cstrike/'+f,path.join(root,'Xash3DS/engine/platform/ctr',f));
  fs.writeFileSync(path.join(root,'Xash3DS/engine/platform/ctr/cz_lan_build.h'),'#define CZ_LAN_ID '+JSON.stringify(identity)+'\nstatic const struct { const char *name; int nav; } czMaps[] = {\n'+maps.map(m=>' {'+JSON.stringify(m.name)+','+(m.nav?1:0)+'},').join('\n')+'\n};\n');
  fs.writeFileSync(path.join(root,'lan-compatibility.json'),JSON.stringify({identity,maps,historyFrames:32},null,2));
  const inc='#include "platform/ctr/cz_lan.h"';

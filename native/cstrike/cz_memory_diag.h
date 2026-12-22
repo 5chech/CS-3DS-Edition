@@ -10,6 +10,7 @@ void CZMem_EndFileInput(void);
 void CZMem_EndIndexed(void);
 void CZPerf_Record(int audio, const char *name, double seconds);
 void CZPerf_Report(void);
+void CZPerf_Frame(double begin, double client, double end);
 #endif
 
 void CZMem_WorldPool(unsigned char *pool);

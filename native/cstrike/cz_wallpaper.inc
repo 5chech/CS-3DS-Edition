@@ -148,6 +148,44 @@ static void WallHint(uint16_t *p, int x, int width, const char *key, const char 
     Label(p,x+width+7,WALL_H+7,90,label,gray);
 }
 
+static int WallpaperShoulderPageCount(void);
+
+void CZUI_Quitting(void)
+{
+    const int left=12, top=191, width=376, height=34;
+    const u64 start=osGetTime();
+    int sweep;
+    do {
+        if (gspIsPresentPending(GFX_TOP)) gspWaitForEvent(GSPGPU_EVENT_VBlank0,false);
+        if (gspIsPresentPending(GFX_TOP)) return;
+        uint16_t *p=(uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
+        if (!p) return;
+        if (wallTopEnabled && wallpaperPixels) memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
+        else Rect(p,0,0,WALL_W,240,INK);
+        Rect(p,0,WALL_H,WALL_W,240-WALL_H,INK);
+        sweep=ToastEase(ToastProgress(osGetTime()-start,180));
+        const int edge=width*sweep;
+        const int visible=(edge+TOAST_UNIT-1)/TOAST_UNIT;
+        if (visible) {
+            Frame(p,left,top,visible,height,PANEL,BRASS,BRASS);
+            if (visible>2) Rect(p,left+1,top+1,ToastMin(4,visible-2),height-2,AMBER);
+            const int tail=ToastEase(ToastMin(TOAST_UNIT,6*(TOAST_UNIT-sweep)));
+            for (int col=ToastMax(6,visible-4);col<visible && tail;++col) {
+                const int coverage=ToastMax(0,ToastMin(TOAST_UNIT,3*tail+TOAST_UNIT-(edge-col*TOAST_UNIT)));
+                const uint16_t under=col==visible-1 ? BRASS : PANEL;
+                Rect(p,left+col,top+1,1,height-2,MixToastColor(under,AMBER,tail*coverage/TOAST_UNIT));
+            }
+            const char *label="Quitting game. Please wait.";
+            const int room=visible-20;
+            const int reveal=ToastEase(ToastMax(0,ToastMin(TOAST_UNIT,(room-TextWidth(label))*TOAST_UNIT/24)));
+            if (reveal) Label(p,left+13,top+13,room,label,MixToastColor(PANEL,PAPER,reveal));
+        }
+        GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
+        gfxScreenSwapBuffers(GFX_TOP,false);
+        gspWaitForEvent(GSPGPU_EVENT_VBlank0,false);
+    } while (sweep<TOAST_UNIT);
+}
+
 int CZUI_TopFrame(void)
 {
     if (loading[0]) {
@@ -169,7 +207,28 @@ int CZUI_TopFrame(void)
     static unsigned drawnUpdate;
     static u64 drawnUpdateMotion;
     u64 updateMotion=wallKeyboard ? 0 : UpdateToastMotion();
-    if (wallImage==index && wallTopPage==page && drawnUpdate==updateRevision &&
+    int tabHint=!wallKeyboard && ((page==PAGE_MAPS && FrontMapPageCount()>1) ||
+        SettingsTabIndex()>=0 || (page==PAGE_WALLPAPER && WallpaperShoulderPageCount()>1));
+    static int drawnTabHint;
+    static unsigned drawnNameRevision;
+    static int nameToastY=12;
+    static double nameToastTime;
+    const double now=host.realtime;
+    if (nameToastQueued && !wallKeyboard) {
+        nameToastQueued=0;
+        nameToastUntil=now+4.0;
+    }
+    const int nameToast=!wallKeyboard && nameToastUntil>now;
+    const double fadeElapsed=now-namePreviewChanged;
+    const int previewOpen=NameEditorOpen();
+    const int previewAlpha=previewOpen
+        ? ToastEase((int)(TOAST_UNIT*bound(0.0,fadeElapsed/0.16,1.0)))
+        : (page==PAGE_EXIT_APP || !nameRevision ? 0
+            : ToastEase((int)(TOAST_UNIT*bound(0.0,1.0-fadeElapsed/0.16,1.0))));
+    static int drawnPreviewAlpha;
+    static int drewNameToast;
+    if (wallImage==index && wallTopPage==page && drawnNameRevision==nameRevision && drawnPreviewAlpha==previewAlpha &&
+        !nameToast && !drewNameToast && drawnTabHint==tabHint && drawnUpdate==updateRevision &&
         drawnUpdateMotion==updateMotion) return 1;
     if (wallImage != index) LoadTopWallpaper(index);
     if (!wallpaperPixels) return 0;
@@ -179,16 +238,59 @@ int CZUI_TopFrame(void)
     if (!p) return 0;
     memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
     Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
+    const char *updateAction=UpdateToastAction(updateMotion);
     if (wallKeyboard) {
         Label(p,14,WALL_H+7,350,"Touch keys to type",RGB8_to_565(177,177,177));
     } else if (page != PAGE_WALL_CREDITS) {
-        WallHint(p,14,46,"D-PAD","Move");
-        WallHint(p,129,15,"A","Select");
+        WallHint(p,7,35,"DPAD","Move");
+        WallHint(p,83,15,"A","Select");
     }
-    if (page != PAGE_MAIN && !wallKeyboard) WallHint(p,324,15,"B","Back");
-    const char *updateAction=UpdateToastAction(updateMotion);
-    if (updateAction) WallHint(p,204,15,"X",updateAction);
+    if (page != PAGE_MAIN && !wallKeyboard) WallHint(p,150,15,"B","Back");
+    if (tabHint) WallHint(p,207,29,"L/R","Tabs");
+    if (updateAction) WallHint(p,tabHint ? 282 : 207,15,"X",updateAction);
+    drawnTabHint=tabHint;
+    if (previewAlpha) {
+        Frame(p,18,142,364,55,PANEL,BRASS,BRASS);
+        Label(p,31,152,326,"PLAYER NAME",AMBER);
+        FitLabel(p,31,177,326,nameDraft[0] ? nameDraft : "Type your name",PAPER);
+        if (previewAlpha<TOAST_UNIT) {
+            for (int x=18;x<382;++x) for (int y=142;y<197;++y) {
+                int pixel=x*240+239-y;
+                p[pixel]=MixToastColor(wallpaperPixels[pixel],p[pixel],previewAlpha);
+            }
+        }
+    }
+    drawnPreviewAlpha=previewAlpha;
     DrawUpdateToast(p,wallpaperPixels,updateMotion);
+    if (nameToast) {
+        int target=12;
+        if (updateMotion) {
+            int longest=0;
+            int lines=updateExpanded ? UpdateErrorLines(NULL,296,0,&longest) : 0;
+            target=60+13*lines;
+        }
+        if (!drewNameToast || target>nameToastY) nameToastY=target;
+        else if (target<nameToastY) {
+            int step=(int)((now-nameToastTime)*430.0);
+            if (step>0) nameToastY=ToastMax(target,nameToastY-step);
+        }
+        double remain=nameToastUntil-now;
+        double progress=bound(0.0,(4.0-remain)/0.23,1.0);
+        double finish=bound(0.0,remain/0.18,1.0);
+        int width=(int)(206*progress*(2.0-progress)*finish);
+        if (width>3) {
+            Frame(p,12,nameToastY,width,34,PANEL,BRASS,BRASS);
+            int fill=(int)(30*remain/4.0);
+            Rect(p,14,nameToastY+32-fill,3,fill,AMBER);
+            if (width>170) {
+                Label(p,24,nameToastY+8,width-16,"Name set",PAPER);
+                Label(p,24,nameToastY+20,width-16,"Change it under Settings",DIM);
+            }
+        }
+    }
+    nameToastTime=now;
+    drewNameToast=nameToast;
+    drawnNameRevision=nameRevision;
     drawnUpdate=updateRevision;
     drawnUpdateMotion=updateMotion;
     GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
@@ -236,6 +338,12 @@ static void ReadWallFolder(void)
 }
 
 #include "cz_wallpaper_library.inc"
+
+static int WallpaperShoulderPageCount(void)
+{
+    int total=libraryCount ? libraryCount : (int)(sizeof(wallPresets)/sizeof(*wallPresets));
+    return (total+WALL_PAGE_SIZE-1)/WALL_PAGE_SIZE;
+}
 
 static void WallpaperPage(int next)
 {
@@ -553,6 +661,17 @@ static int WallpaperTouch(int x, int y)
 static unsigned WallpaperKeys(unsigned down)
 {
     if (!IsWallpaperPage()) return 0;
+    unsigned shoulders=down & (KEY_L|KEY_R);
+    if (page==PAGE_WALLPAPER && shoulders) {
+        int next=libraryPage+((shoulders==KEY_R)-(shoulders==KEY_L));
+        if (next>=0 && next<WallpaperShoulderPageCount() && next!=libraryPage) {
+            libraryPage=next;
+            frontFocusVisible=1;
+            ResetWallpaperGrid();
+            dirty=1;
+        }
+        return shoulders;
+    }
     unsigned keys=down & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_A|KEY_B);
     if (!keys) return 0;
     frontFocusVisible=1;
@@ -585,8 +704,13 @@ static unsigned WallpaperKeys(unsigned down)
 
 unsigned CZUI_OptionKeys(unsigned down)
 {
+    if (NameEditorOpen()) {
+        if (down & KEY_B) NameKey(K_ESCAPE);
+        return down & (KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_L|KEY_R);
+    }
     unsigned updateKeys=UpdateKeys(down);
     if (updateKeys) return updateKeys;
+    if ((down & KEY_A) && CZUI_AutoBuy()) return KEY_A;
     if (page==PAGE_EXIT_APP) return CZUI_FrontKeys(down);
     if (page==PAGE_QUIT) {
         unsigned keys=down & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_A|KEY_B);

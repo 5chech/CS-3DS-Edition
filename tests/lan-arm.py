@@ -32,8 +32,26 @@ hook('NET_CZEnable',lambda:ready)
 hook('NET_CZDisable',lambda:0)
 hook('NET_CZIP',lambda:text('192.168.1.10'))
 hook('NET_CZScanAddress',lambda:0)
-hook('FS_FileExists',lambda:1)
+nav_files = {'maps/de_dust2.nav': 3000000, 'maps/de_nuke.nav': 2000000}
+open_nav = ''
+def open_navigation():
+    global open_nav
+    open_nav = string(cpu.reg_read(UC_ARM_REG_R0))
+    return int(open_nav in nav_files)
+def read_navigation():
+    cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1),
+        struct.pack('<III', 0xFEEDFACE, 5, nav_files[open_nav]))
+    cpu.reg_write(UC_ARM_REG_R1, 0)
+    return 12
+def bsp_size():
+    cpu.reg_write(UC_ARM_REG_R1, 0)
+    return 3000000
+hook('FS_Open', open_navigation)
+hook('FS_Read', read_navigation)
+hook('FS_Close', lambda:0)
+hook('FS_FileSize', bsp_size)
 hook('SV_Active',lambda:1)
+hook('CZUI_CanPrepareNavigation',lambda:0)
 count=call('CZLAN_MapCount')
 indices={string(call('CZLAN_MapName',i)):i for i in range(count)}
 assert count==25 and call('CZLAN_MapBots',indices['de_nuke'])==0
@@ -41,6 +59,10 @@ assert call('CZLAN_Start',indices['de_dust2'],3,2,1)==1
 assert 'maxplayers 6;set cz_lan_match 1;set cz_fill_bots 1;' in commands.pop()
 assert call('CZLAN_Start',indices['de_nuke'],2,2,1)==1
 assert 'cz_fill_bots 0;' in commands.pop()
+assert call('CZLAN_MapBots',indices['de_cbble'])==0
+nav_files['maps/de_nuke.nav']=3000000
+assert call('CZLAN_MapBots',indices['de_nuke'])==1
+nav_files['maps/de_nuke.nav']=2000000
 for args in [(-1,2,0,1),(indices['de_dust2'],4,0,1),(0,2,4,1)]:assert call('CZLAN_Start',*args)==0
 ready=0
 assert call('CZLAN_Start',indices['de_dust2'],2,0,1)==0 and not commands
@@ -128,3 +150,50 @@ invoke('CZLAN_ClientPacket',*words('192.168.1.10'))
 assert commands.pop().endswith('connect 192.168.1.10:27015\n')
 call('CZLAN_Cancel');commands.clear();call('CZLAN_Tick');assert not commands
 print('PASS: auto-join disabled by default, explicit opt-in rechecks host, never joins outside browsing')
+
+# The first-launch batch skips an existing NAV and can stop without losing it.
+args=[arm['prefix']+'gdb.exe','-nx','-batch',str(arm['elf']),'-ex','p/x (unsigned)&cls.state']
+cls_state=int(re.search(r'\$1 = (0x[0-9a-f]+)',subprocess.check_output(args,text=True))[1],16)
+put(cls_state,1)  # ca_disconnected
+ready_for_setup = 1
+hook('CZUI_CanPrepareNavigation',lambda:ready_for_setup)
+hook('SV_Active',lambda:0)
+installed = {'maps/de_dust.bsp','maps/de_dust2.bsp','maps/de_dust.nav'}
+hook('FS_FileExists',lambda:int(string(cpu.reg_read(UC_ARM_REG_R0)) in installed))
+commands.clear()
+call('CZLAN_Tick')
+assert 'de_dust2' in string(call('CZNavBatchLabel'))
+assert 'map de_dust2' in commands[-1]
+call('CZNavBatchCancel')
+assert call('CZNavBatchLabel')==0
+assert 'endgame' in commands[-1]
+commands.clear();call('CZLAN_Tick')
+assert not commands
+print('PASS: first-launch bot setup skips completed maps and can be deferred')
+
+# A completed file advances the same session to the next map.
+put(sym['navBatchChecked'],0)
+put(sym['navBatchMap'],0xffffffff)
+put(sym['navBatchTotal'],0)
+put(sym['navBatchDone'],0)
+installed.remove('maps/de_dust.nav')
+call('CZLAN_Tick')
+assert '1 / 2' in string(call('CZNavBatchLabel'))
+assert 'map de_dust\n' in commands[-1]
+active = 1
+put(cls_state,4)  # ca_active
+hook('SV_Active',lambda:active)
+args=[arm['prefix']+'gdb.exe','-nx','-batch',str(arm['elf']),'-ex','p/x (unsigned)&sv.name']
+server_name=int(re.search(r'\$1 = (0x[0-9a-f]+)',subprocess.check_output(args,text=True))[1],16)
+cpu.mem_write(server_name,b'de_dust\0')
+call('CZLAN_Tick')
+assert commands[-1]=='bot_add_t\n'
+nav_files['maps/de_dust.nav']=3000000
+installed.add('maps/de_dust.nav')
+hook('Cvar_VariableInteger',lambda:int(string(cpu.reg_read(UC_ARM_REG_R0))=='cz_nav_batch_saved'))
+cpu.mem_write(realtime,struct.pack('<d',175))
+call('CZLAN_Tick')
+assert '2 / 2' in string(call('CZNavBatchLabel'))
+assert 'map de_dust2\n' in commands[-1]
+call('CZNavBatchCancel')
+print('PASS: a saved and compatible NAV advances the existing batch to the next map')
