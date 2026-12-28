@@ -48,9 +48,11 @@ arm["hook"]("FS_Read", read_header)
 arm["hook"]("FS_Close", closed.append)
 arm["hook"]("FS_LoadFile", lambda _: full_reads.append(True) or 0)
 
-for width, height, map_sprite, expected_full in (
+for number, (width, height, map_sprite, expected_full) in enumerate((
     (1024, 768, 1, False), (1024, -768, 1, False), (512, 512, 1, True),
-    (2, -2147483648, 1, False), (1024, 768, 0, True)):
+    (2, -2147483648, 1, False), (1024, 768, 0, True))):
+    # Another map each time: a file that was too big is remembered by name.
+    cpu.mem_write(name, b"overviews/map%d.bmp\0" % number)
     header[:] = b"BM" + bytes(12) + struct.pack("<Iii", 40, width, height)
     opened.clear()
     closed.clear()
@@ -58,8 +60,11 @@ for width, height, map_sprite, expected_full in (
     assert (call("pfnLoadMapSprite", name) if map_sprite else call("pfnSPR_LoadExt", name, 0)) == 0
     assert bool(full_reads) == expected_full, (width, height, map_sprite, opened, closed, full_reads)
     assert opened == closed == ([17] if map_sprite else [])
+    if map_sprite and not expected_full:
+        assert call("pfnLoadMapSprite", name) == 0 and opened == [17] and not full_reads
 
 header[:] = b"BM"
+cpu.mem_write(name, b"overviews/short.bmp\0")
 full_reads.clear()
 assert call("pfnLoadMapSprite", name) == 0 and full_reads
 assert opened == closed

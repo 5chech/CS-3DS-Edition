@@ -76,7 +76,7 @@ def call(name, *args):
 
 call("CZReport_Start", 0)
 call("CZReport_Event", text("phase=lan_status status=Host did not respond ip=192.0.2.20 name=SamplePlayer"))
-call("CZReport_Event", text("phase=map_begin map=de_dust2 path=/private/path"))
+call("CZReport_Event", text("phase=map_begin map=de_dust2 path=C:/Users/Private"))
 for _ in range(3):
     call("CZReport_Frame")
 call("CZReport_Stop")

@@ -107,18 +107,27 @@ static void CZCaptureView(void)
     change(launcher, '"-noip","-log"', '"-noip","-czcapture","-log"')
     pica=root/"picaGL/source/picaGL.c"
     change(pica,"void pglSwapBuffers()", "char czCapturePath[96];\n\nvoid pglSwapBuffers()")
-    change(pica,"\t_queueRun(false);\n\n\tgfxScreenSwapBuffers",
-           """\t_queueRun(false);
-    if (czCapturePath[0] && pglState->display == GFX_TOP && output_format == GSP_RGB565_OES) {
-        GSPGPU_InvalidateDataCache(output_framebuffer, 400*240*2);
-        static uint16_t copy[400*240];
-        memcpy(copy,output_framebuffer,sizeof(copy));
-        FILE *shot=fopen(czCapturePath,"wb");
-        if (shot) { fwrite(copy,1,sizeof(copy),shot); fclose(shot); }
+    # Two files in 3D: the left eye, and the right one with ".right" added.
+    change(pica,"\twhile (gspIsPresentPending(pglState->display)) gspWaitForVBlank();\n\n\t_present();\n",
+           """\twhile (gspIsPresentPending(pglState->display)) gspWaitForVBlank();
+
+\tuint16_t *eyes[2] = { (uint16_t*)gfxGetFramebuffer(pglState->display, GFX_LEFT, NULL, NULL), (uint16_t*)gfxGetFramebuffer(pglState->display, GFX_RIGHT, NULL, NULL) };
+\tconst int pictures = pglState->czStereo > 0 ? 2 : 1;
+\t_present();
+    if (czCapturePath[0] && pglState->display == GFX_TOP && gfxGetScreenFormat(GFX_TOP) == GSP_RGB565_OES) {
+        _queueWaitAndClear();
+        for (int i = 0; i < pictures; ++i) {
+            GSPGPU_InvalidateDataCache(eyes[i], 400*240*2);
+            static uint16_t copy[400*240];
+            static char name[120];
+            memcpy(copy,eyes[i],sizeof(copy));
+            snprintf(name,sizeof(name),"%s%s",czCapturePath,i ? ".right" : "");
+            FILE *shot=fopen(name,"wb");
+            if (shot) { fwrite(copy,1,sizeof(copy),shot); fclose(shot); }
+        }
         czCapturePath[0]=0;
     }
-
-\tgfxScreenSwapBuffers""")
+""")
     (root/"capture-maps.txt").write_text("\n".join(plans)+"\n")
     print(f"Prepared {sum(map(len, plans.values()))} viewpoints on {len(plans)} maps.")
 

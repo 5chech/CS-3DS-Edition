@@ -27,11 +27,14 @@ export function configureLobby(root,edit) {
  // retains the real team/quit/options controls.
  edit('csclient/cl_dll/hud/spectator_gui.cpp','int CHudSpectatorGui::Draw( float flTime )\n{','int CHudSpectatorGui::Draw( float flTime )\n{\n#ifdef _3DS\n\treturn 1;\n#endif');
  edit('regamelite/dlls/multiplay_gamerules.cpp','void CHalfLifeMultiplay::Think()\n{','void CHalfLifeMultiplay::Think()\n{\n if(CZLobby_Think()){CheckLevelInitialized();int a,b,c,d;InitializePlayerCounts(a,b,c,d);return;}');
+ // Match rules: note who won each round, and start no new one once the match is decided.
+ edit('regamelite/dlls/multiplay_gamerules.cpp','void CHalfLifeMultiplay::TerminateRound(float tmDelay, int iWinStatus)\n{','void CHalfLifeMultiplay::TerminateRound(float tmDelay, int iWinStatus)\n{\n CZMatch_RoundEnd(iWinStatus);');
+ edit('regamelite/dlls/multiplay_gamerules.cpp','if (m_fTeamCount != 0.0f && m_fTeamCount <= gpGlobals->time)\n','if (m_fTeamCount != 0.0f && m_fTeamCount <= gpGlobals->time && !CZMatch_Holds())\n');
  edit('regamelite/dlls/bot/cs_bot_manager.cpp','Q_max(totalHumansInGame,2)','Q_max(totalHumansInGame+(CZLobby_ReserveSlot()?1:0),2)');
  edit('regamelite/dlls/bot/cs_bot_update.cpp','#include "precompiled.h"','#include "precompiled.h"\n#include "cz_lobby.h"');
  edit('regamelite/dlls/bot/cs_bot_update.cpp','void CCSBot::Upkeep()\n{','void CCSBot::Upkeep()\n{\n if(CZLobby_Waiting() || CVAR_GET_FLOAT("cz_neutral_bots"))return;');
  edit('csclient/cl_dll/cdll_int.cpp','#include "hud.h"','#include "hud.h"\n#include "cz_touch_ui.h"');
- edit('csclient/cl_dll/cdll_int.cpp','\tgHUD.Init();','\tgHUD.Init();\n\tgEngfuncs.pfnHookUserMsg("CZLobby",CZLAN_LobbyMessage);');
+ edit('csclient/cl_dll/cdll_int.cpp','\tgHUD.Init();','\tgHUD.Init();\n\tgEngfuncs.pfnHookUserMsg("CZLobby",CZLAN_LobbyMessage);\n\tgEngfuncs.pfnHookUserMsg("CZMatch",CZMatch_Message);');
  edit('Xash3DS/engine/client/cl_main.c','void CL_Disconnect( void )\n{','void CL_Disconnect( void )\n{\n CZLAN_ClearLobby();');
  edit('Xash3DS/engine/client/cl_parse.c','\t\tcase svc_disconnect:\n','\t\tcase svc_disconnect:\n\t\t\tCZLAN_HostLeft();\n');
  edit('Xash3DS/engine/client/cl_parse.c','#include "common.h"','#include "common.h"\n#include "platform/ctr/cz_lan.h"');

@@ -12,8 +12,12 @@ param(
     [string]$ThenMap,
     [string[]]$FollowMaps = @(),
     [switch]$RecreateServer,
+    # Leave each match through the main menu, as the pause menu does, before the next map.
+    [switch]$ViaMenu,
     [ValidateSet(1,3,5,7,9)][int]$FollowBotCount,
     [switch]$FastOffline,
+    # Stay in the main menu first, as a player does. Needs -ExerciseBot.
+    [ValidateRange(0,120)][int]$MenuSeconds = 0,
     [int]$TimeoutSeconds = 900
 )
 $ErrorActionPreference = 'Stop'
@@ -27,6 +31,7 @@ if ($ThenMap -and (!$ExerciseMatch -or $Maps.Count -ne 1 -or $ThenMap -notmatch 
 }
 if ($ExerciseBot -and (!$ExerciseMatch -or $Maps.Count -lt 1)) { throw 'Bot checks require match mode.' }
 if ($FollowBotCount -and (!$RecreateServer -or !$ExerciseBot)) { throw "FollowBotCount requires a recreated bot match." }
+if ($ViaMenu -and !$RecreateServer) { throw 'ViaMenu requires RecreateServer.' }
 if ($RecreateServer -and !$FollowMaps.Count) { throw "RecreateServer requires a map sequence." }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = (Resolve-Path (Join-Path $project 'build')).Path + '\'
@@ -37,7 +42,10 @@ $timingConfig=Join-Path $emu 'user/config/qt-config.ini'
 $priorTiming=[IO.File]::ReadAllBytes($timingConfig)
 $sd = Join-Path $emu 'user/sdmc/3ds/cz3ds'
 $cfgDir = Join-Path $sd 'runtime/cstrike/userconfig.d'
-if (!(Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/pak0.pak'))) { throw 'Private emulator game data missing.' }
+$packed = Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/pak0.pak') -PathType Leaf
+$loose = (Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/delta.lst') -PathType Leaf) -and
+         (Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/models/v_knife.mdl') -PathType Leaf)
+if (!$packed -and !$loose) { throw 'Private emulator game data missing.' }
 New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
 $cfg = Join-Path $cfgDir 'mapcheck.cfg'
 $prior = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllBytes($cfg) }
@@ -74,6 +82,7 @@ try {
                 $players = if ($FollowBotCount) { $FollowBotCount+1 } elseif ($ExerciseBot) { $BotCount+1 } else { 2 }
                 $change = if ($RecreateServer) { "endgame;menu_connectionprogress localserver;wait;wait;wait;maxplayers $players;latch;map " } else { 'map ' }
                 $botSetup = if ($FollowBotCount) { "set cz_bot_count $FollowBotCount;set cz_team_target $(($FollowBotCount+1)/2);set cz_bot_match 1;" } elseif ($ExerciseBot) { 'set cz_bot_match 1;' } else { '' }
+                if ($ViaMenu) { $change = 'endgame;wait;menu_main;cz_settle;cz_settle;cz_settle;memlist;wait;' + ($change -replace '^endgame;','') }
                 for ($step=0; $step -lt $FollowMaps.Count; $step++) {
                     $next = if ($step+1 -eq $FollowMaps.Count) { 'cz_last' } else { "cz_stage$($step+1)" }
                     $scriptLines += ('alias cz_stage'+$step+' "echo CZMAP_STAGE'+$step+';alias cz_finish '+$next+';set cz_test_match 1;'+$botSetup+$change+$FollowMaps[$step]+'"')
@@ -93,7 +102,12 @@ try {
         if ($ExerciseFactionMenu) {
             $scriptLines += 'set _vgui_menus 1'
         }
-        $scriptLines += "map $map"
+        if ($MenuSeconds) {
+            $scriptLines += 'alias cz_second "cz_settle;cz_settle;cz_settle"'
+            $scriptLines += 'alias cz_ten "cz_second;cz_second;cz_second;cz_second;cz_second;cz_second;cz_second;cz_second;cz_second;cz_second"'
+            $scriptLines += ((@('cz_ten') * [math]::Ceiling($MenuSeconds/10)) -join ';') + ";map $map"
+        }
+        else { $scriptLines += "map $map" }
         [IO.File]::WriteAllLines($cfg,$scriptLines)
         $priorLogs = @(Get-ChildItem -LiteralPath $sd -Filter 'engine-*-console.log' | ForEach-Object Name)
         $q = Start-Process -FilePath (Join-Path $emu 'azahar.exe') -WorkingDirectory $emu -ArgumentList ('"'+$binary+'"') -WindowStyle Hidden -PassThru
@@ -161,7 +175,7 @@ try {
             !(Select-String -LiteralPath $phasePath -SimpleMatch 'phase=bottom_faction_menu' -Quiet)) {
             $status = 'faction_menu_missing'
         }
-        $entry = [ordered]@{map=$map;then=$FollowMaps;recreate=[bool]$RecreateServer;fastOffline=[bool]$FastOffline;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;botAttack=$botFired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
+        $entry = [ordered]@{map=$map;then=$FollowMaps;recreate=[bool]$RecreateServer;viaMenu=[bool]$ViaMenu;fastOffline=[bool]$FastOffline;status=$status;detail=$why;audioMixer=$audio;shotEvent=$fired;botAttack=$botFired;console=$log.Name;sha256=$hash;seconds=[math]::Round($timer.Elapsed.TotalSeconds,1)}
         $entry | ConvertTo-Json -Compress | Add-Content -LiteralPath $reportPath
         $expected = if ($ExerciseBot) { 'bot_moving' } elseif ($ExerciseMatch) { 'armed' } else { 'signon' }
         if ($status -ne $expected) { $failedMaps += "$map ($status)" }

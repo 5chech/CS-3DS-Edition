@@ -110,6 +110,12 @@ void CZDiag_Tick(unsigned frame)
 void CZDiag_End(int failed)
 {
     CZDiag_Log("phase=platform_shutdown_begin failed=%d",failed);
+#ifdef CZ_PGO_GENERATE
+    // A recording build (native/cstrike/build.sh): write what ran to the card.
+    extern void __gcov_dump(void);
+    __gcov_dump();
+    CZDiag_Log("phase=pgo_written");
+#endif
     if (pica_ready) { pglExit(); pica_ready=0; }
     if (graphics_ready) { gfxExit(); graphics_ready=0; }
     CZDiag_Log("phase=process_exit failed=%d",failed);

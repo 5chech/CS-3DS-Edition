@@ -32,7 +32,7 @@ const char *CZLAN_Identity(void);
 int CZLAN_MapCount(void);
 const char *CZLAN_MapName(int index);
 int CZLAN_MapBots(int index);
-enum { CZLAN_MAX_HUMANS = 5 };
+enum { CZLAN_MAX_HUMANS = 12 };
 int CZLAN_Start(int map, int teamSize, int difficulty, int wifi, int humanLimit);
 void CZLAN_Scan(void);
 void CZLAN_Host_f(void);

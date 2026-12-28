@@ -1,0 +1,486 @@
+%d players max|Najviše igrača: %d|Maks. %d pemain
+5 players including the host|5 igrača s domaćinom|5 pemain termasuk host
+A Auto Buy|A Auto kupnja|A Beli otomatis
+A Auto-buy|A Auto kupnja|A Beli otomatis
+ADD FROM SD|DODAJ SA SD|TAMBAH DARI SD
+AUTO BUY|AUTO KUPNJA|BELI OTOMATIS
+AWP or Scout, then ammo|AWP ili Scout, zatim streljivo|AWP atau Scout, lalu amunisi
+Action in the custom handheld profile|Radnja u prilagođenom profilu|Aksi di profil kustom
+Adaptive Easy bots|Prilagodljivi laki botovi|Bot Mudah adaptif
+Adaptive bots|Prilagodljivi botovi|Bot adaptif
+Add from SD|Dodaj sa SD|Dari SD
+Added to wallpaper library|Dodano u biblioteku pozadina|Ditambahkan ke pustaka wallpaper
+Adds extra light to players in deep shade.|Posvjetljuje igrače u dubokoj sjeni.|Menerangi pemain di bayangan gelap.
+Adjust Easy bots in co-op and offline|Prilagodi lake botove u co-opu i offline|Atur bot Mudah di co-op dan offline
+After three wins they adjust slightly.|Nakon tri pobjede malo se prilagode.|Setelah tiga kemenangan, sedikit berubah.
+All Maps|Sve mape|Semua peta
+Ammo|Streljivo|Amunisi
+Any help is appreciated. Thank you!|Svaka pomoć je dobrodošla. Hvala!|Bantuan apa pun sangat berarti. Terima kasih!
+Are you sure you want to close the game?|Sigurno želite zatvoriti igru?|Yakin ingin menutup game?
+Armor|Oklop|Armor
+Armor and HE grenade|Oklop i HE granata|Armor dan granat HE
+Armor and smoke|Oklop i dim|Armor dan asap
+Armor, flashbang and smoke|Oklop, bljeskalica i dim|Armor, flashbang, dan asap
+Assassination|Atentat|Pembunuhan
+Assists|Pomoć|Bantuan
+Audio|Zvuk|Audio
+Auto|Auto|Otomatis
+Auto Buy|Auto kupnja|Beli otomatis
+Auto-check for updates|Automatski traži ažuriranja|Cek pembaruan otomatis
+Auto-join applies while browsing Wi-Fi games.|Automatski ulaz vrijedi pri traženju igara.|Gabung otomatis berlaku saat mencari game.
+Auto-join compatible hosts while browsing Wi-Fi games|Automatski uđi u kompatibilne igre|Gabung otomatis ke host yang cocok
+Auto-join found games|Automatski uđi u pronađene|Gabung game otomatis
+Automatically check for updates when the update service is available|Automatski traži ažuriranja kad je usluga dostupna|Cek pembaruan otomatis saat layanan tersedia
+Available|Dostupno|Tersedia
+B  Finish later|B  Završi kasnije|B  Selesaikan nanti
+B  Skip for now|B  Preskoči zasad|B  Lewati dulu
+Back|Natrag|Kembali
+Backlight|Pozadinsko svjetlo|Lampu latar
+Balanced|Uravnoteženo|Seimbang
+Blurred Logo|Zamućeni logo|Logo buram
+Bomb|Bomba|Bom
+Bomb Defusal|Deaktivacija bombe|Jinakkan bom
+Bot navigation unavailable|Navigacija botova nedostupna|Navigasi bot tidak tersedia
+Bots|Botovi|Bot
+Bots ease up after two losses.|Botovi popuste nakon dva poraza.|Bot melunak setelah dua kekalahan.
+Bright areas and map lighting stay as they are.|Svijetli dijelovi i svjetlo mape ostaju isti.|Area terang dan cahaya peta tetap sama.
+Brightness|Svjetlina|Kecerahan
+Budget|Štedljivo|Hemat
+Bug report|Prijava greške|Lapor bug
+Bug report shortcut|Prečac za prijavu greške|Pintasan lapor bug
+Buy|Kupi|Beli
+C-Stick look sensitivity|Osjetljivost pogleda (C-Stick)|Sensitivitas pandang C-Stick
+CHOOSE GAME|ODABIR IGRE|PILIH GAME
+CHOOSE MAP|ODABIR MAPE|PILIH PETA
+CLOSE GAME|ZATVORI IGRU|TUTUP GAME
+CT Squad|CT odred|Regu CT
+CT forces|CT snage|Pasukan CT
+CUSTOM AUTO BUY|VLASTITA AUTO KUPNJA|BELI OTOMATIS KUSTOM
+Cancel|Odustani|Batal
+Cancel report|Odustani od prijave|Batalkan laporan
+Certificate check failed.\nCheck date and time. (60)|Provjera certifikata nije uspjela.\nProvjerite datum i vrijeme. (60)|Cek sertifikat gagal.\nPeriksa tanggal dan waktu. (60)
+Change assists|Promijeni pomoć|Ubah bantuan
+Change it under Settings|Promijenite u Postavkama|Ubah di Pengaturan
+Change map|Promijeni mapu|Ganti peta
+Change max players|Promijeni broj igrača|Ubah jumlah pemain
+Change team|Promijeni tim|Ganti tim
+Change them from the main menu|Promijenite ih u glavnom izborniku|Ubah dari menu utama
+Changes also update your saved settings.|Promjene mijenjaju i spremljene postavke.|Perubahan juga disimpan ke pengaturan.
+Chat text|Tekst chata|Teks chat
+Check and join|Provjeri i uđi|Cek dan gabung
+Check for updates|Traži ažuriranja|Cek pembaruan
+Checking for updates...|Tražim ažuriranja...|Mengecek pembaruan...
+Checking host|Provjera domaćina|Mengecek host
+Checking host version and game data...|Provjera verzije i podataka domaćina...|Mengecek versi dan data host...
+Checks once after startup.|Provjerava jednom nakon pokretanja.|Dicek sekali setelah game dibuka.
+Choose a category before recording.|Odaberite kategoriju prije snimanja.|Pilih kategori sebelum merekam.
+Choose a team and faction|Odaberite tim i frakciju|Pilih tim dan faksi
+Choose a valid 24-bit BMP|Odaberite ispravan 24-bitni BMP|Pilih BMP 24-bit yang valid
+Choose a weapon and priority|Odaberite oružje i prioritet|Pilih senjata dan prioritas
+Choose later|Odaberi kasnije|Pilih nanti
+Choose team first|Prvo odaberite tim|Pilih tim dulu
+Choose what to capture|Odaberite što snimiti|Pilih yang direkam
+Choose your faction|Odaberite frakciju|Pilih faksimu
+Choose your in-game name.|Odaberite ime u igri.|Pilih namamu di game.
+Circle Pad movement sensitivity|Osjetljivost kretanja (Circle Pad)|Sensitivitas gerak Circle Pad
+Classic gold|Klasična zlatna|Emas klasik
+Close|Zatvori|Tutup
+Close game|Zatvori igru|Tutup game
+Close notice|Zatvori obavijest|Tutup info
+Closed|Zatvoreno|Ditutup
+Closing game. Please wait.|Zatvaranje igre. Pričekajte.|Menutup game. Harap tunggu.
+Completed maps are saved.|Dovršene mape su spremljene.|Peta yang selesai disimpan.
+Configure Auto Buy|Postavi auto kupnju|Atur beli otomatis
+Configure assists|Postavi pomoć|Atur bantuan
+Configure max players|Postavi broj igrača|Atur jumlah pemain
+Configure maximum players|Postavi najveći broj igrača|Atur jumlah pemain maksimum
+Confirm|Potvrdi|Konfirmasi
+Connecting|Spajanje|Menyambung
+Connecting...|Spajanje...|Menyambung...
+Continue|Dalje|Lanjut
+Continue later|Nastavi kasnije|Lanjut nanti
+Control profile|Profil kontrola|Profil kontrol
+Controls|Kontrole|Kontrol
+Copy the BMP to your SD card, then select it.|Kopirajte BMP na SD karticu pa ga odaberite.|Salin BMP ke kartu SD, lalu pilih.
+Could not check for updates|Ažuriranja nisu provjerena|Gagal mengecek pembaruan
+Could not check for updates.|Ažuriranja nisu provjerena.|Gagal mengecek pembaruan.
+Could not connect to the network.\nCheck the 3DS Wi-Fi settings.|Nema veze s mrežom.\nProvjerite Wi-Fi postavke 3DS-a.|Tidak bisa tersambung ke jaringan.\nPeriksa pengaturan Wi-Fi 3DS.
+Could not find the update server. (6)|Poslužitelj ažuriranja nije pronađen. (6)|Server pembaruan tidak ditemukan. (6)
+Could not remove wallpaper|Pozadina nije uklonjena|Gagal menghapus wallpaper
+Could not save to the wallpaper library|Spremanje u biblioteku nije uspjelo|Gagal menyimpan ke pustaka
+Could not start Wi-Fi on this 3DS.|Wi-Fi se nije mogao pokrenuti.|Wi-Fi 3DS tidak bisa dinyalakan.
+Could not start the check. Try again.|Provjera nije pokrenuta. Pokušajte opet.|Pengecekan gagal dimulai. Coba lagi.
+Credits|Zasluge|Kredit
+Crosshair colour|Boja nišana|Warna crosshair
+Crosshair size|Veličina nišana|Ukuran crosshair
+Crouch|Čučni|Jongkok
+Custom|Prilagođeno|Kustom
+Custom image|Vlastita slika|Gambar sendiri
+Cyan|Cijan|Sian
+Defusal|Deaktivacija|Jinakkan
+Defuse kit|Kliješta|Kit penjinak
+Delete|Izbriši|Hapus
+Different build|Druga verzija|Versi berbeda
+Different build/data. Update both systems.|Druga verzija ili podaci. Ažurirajte oba sustava.|Versi/data berbeda. Perbarui keduanya.
+Display|Zaslon|Tampilan
+Down|Dolje|Bawah
+ENTER HOST IP|IP DOMAĆINA|MASUKKAN IP HOST
+Easy|Lako|Mudah
+Easy bots give more room after two losses.|Laki botovi popuste nakon dva poraza.|Bot Mudah melunak setelah dua kekalahan.
+Easy, Normal and Hard in solo or co-op.|Lako, Normalno i Teško, solo ili co-op.|Mudah, Normal, Sulit; solo atau co-op.
+Enable the handheld report shortcut|Uključi prečac za prijavu|Aktifkan pintasan lapor
+Enter IP manually|Unesi IP ručno|Masukkan IP manual
+Enter the host's four-part IP address.|Unesite IP adresu domaćina (4 dijela).|Masukkan alamat IP host (4 bagian).
+Enter to save  /  Esc to cancel|Enter za spremanje  /  Esc za odustajanje|Enter untuk simpan  /  Esc untuk batal
+Enter your player name|Unesite ime igrača|Masukkan nama pemain
+Error details|Detalji greške|Detail galat
+Events captured: %d|Zabilježeni događaji: %d|Peristiwa terekam: %d
+Exit to Homebrew Launcher|Izlaz u Homebrew Launcher|Keluar ke Homebrew Launcher
+Expert|Stručnjak|Ahli
+File format|Format datoteke|Format berkas
+Finding audio files|Tražim zvučne datoteke|Mencari berkas audio
+Finding model files|Tražim datoteke modela|Mencari berkas model
+Fire|Pucaj|Tembak
+Flashbang|Bljeskalica|Flashbang
+Folder could not be opened|Mapa se nije mogla otvoriti|Folder tidak bisa dibuka
+Frame counter|Brojač FPS-a|Penghitung FPS
+Game menu|Izbornik igre|Menu game
+Gear > weapon > ammo|Oprema > oružje > streljivo|Perlengkapan > senjata > amunisi
+Get the new version from GitHub Releases.|Preuzmite novu verziju s GitHub Releases.|Unduh versi baru di GitHub Releases.
+Graphics|Grafika|Grafis
+Green|Zelena|Hijau
+HE grenade|HE granata|Granat HE
+HUD scale|Veličina HUD-a|Ukuran HUD
+HUD scale %.3f|Veličina HUD-a %.3f|Ukuran HUD %.3f
+Handheld FPS overlay|Prikaz FPS-a|Tampilan FPS
+Handheld HUD size|Veličina HUD-a|Ukuran HUD
+Handheld menu wallpaper|Pozadina izbornika|Wallpaper menu
+Handheld radar size|Veličina radara|Ukuran radar
+Hard|Teško|Sulit
+Help|Pomoć|Bantuan
+Hide keys|Sakrij tipke|Sembunyikan
+Hide keys to return|Sakrijte tipke za povratak|Sembunyikan tombol untuk kembali
+Hold L + R + Select to open bug reports.|Držite L + R + Select za prijavu greške.|Tahan L + R + Select untuk lapor bug.
+Host Wi-Fi|Stvori Wi-Fi igru|Buat game Wi-Fi
+Host Wi-Fi match|Stvori Wi-Fi meč|Buat match Wi-Fi
+Host a Wi-Fi match|Stvorite Wi-Fi meč|Buat match Wi-Fi
+Host did not respond. Try again.|Domaćin ne odgovara. Pokušajte opet.|Host tidak merespons. Coba lagi.
+Host has closed joining.|Domaćin je zatvorio ulaz.|Host sudah menutup gabung.
+Hostage|Talac|Sandera
+Hostage Rescue|Spašavanje talaca|Selamatkan sandera
+Human players, including the host|Ljudski igrači, uključujući domaćina|Pemain manusia, termasuk host
+IMAGE CREDITS|AUTORI SLIKA|KREDIT GAMBAR
+IMPORT HELP|POMOĆ ZA UVOZ|BANTUAN IMPOR
+Installed|Instalirano|Terpasang
+JOIN WI-FI|UĐI PREKO WI-FI|GABUNG WI-FI
+Join|Uđi|Gabung
+Join Wi-Fi|Uđi u Wi-Fi igru|Gabung Wi-Fi
+Joining: Off|Ulaz: isključen|Gabung: mati
+Joining: On|Ulaz: uključen|Gabung: aktif
+Joins a compatible match while searching.|Ulazi u kompatibilan meč tijekom traženja.|Masuk ke match yang cocok saat mencari.
+Jump|Skok|Lompat
+Keep weapon|Zadrži oružje|Simpan senjata
+Keyboard|Tipkovnica|Keyboard
+Kill feed names|Imena u popisu ubojstava|Nama di daftar kill
+LANGUAGE|JEZIK|BAHASA
+LOADING|UČITAVANJE|MEMUAT
+Languages|Jezici|Bahasa
+Large|Veliko|Besar
+Large matches can run slower on 3DS.|Veliki mečevi mogu biti sporiji na 3DS-u.|Match besar bisa lebih lambat di 3DS.
+Larger Wi-Fi matches are planned|Veći Wi-Fi mečevi su u planu|Match Wi-Fi lebih besar direncanakan
+Leave match|Napusti meč|Keluar match
+Light|Svijetlo|Terang
+Loading|Učitavanje|Memuat
+Loading map|Učitavanje mape|Memuat peta
+Loading map %.48s|Učitavanje mape %.48s|Memuat peta %.48s
+Loading...|Učitavanje...|Memuat...
+Looking|Pogled|Pandangan
+MATCH SETUP|POSTAVKE MEČA|ATUR MATCH
+MAXIMUM PLAYERS|NAJVIŠE IGRAČA|PEMAIN MAKSIMUM
+Make player models easier to see in deep shadow|Igrači se bolje vide u dubokoj sjeni|Pemain lebih terlihat di bayangan gelap
+Match ended|Meč je završio|Match selesai
+Medium|Srednje|Sedang
+Move|Kretanje|Gerak
+Movement|Kretanje|Gerakan
+Name set|Ime postavljeno|Nama disimpan
+Network|Mreža|Jaringan
+Next|Dalje|Lanjut
+No folders or BMP images|Nema mapa ni BMP slika|Tidak ada folder atau gambar BMP
+No games found|Nema pronađenih igara|Tidak ada game
+No games found. Searching...|Nema igara. Tražim...|Belum ada game. Mencari...
+No preview|Nema pregleda|Tanpa pratinjau
+No recent maps yet|Još nema nedavnih mapa|Belum ada peta terbaru
+Normal|Normalno|Normal
+Not ready|Nije spremno|Belum siap
+Off|Ne|Mati
+Off keeps the standard shadow lift.|Isključeno zadržava običnu sjenu.|Jika mati, bayangan tetap standar.
+On|Da|Aktif
+One-time setup on this 3DS.|Jednokratna priprema na ovom 3DS-u.|Penyiapan sekali saja di 3DS ini.
+Open update|Otvori ažuriranje|Buka pembaruan
+Options|Opcije|Opsi
+Other players see it in Wi-Fi matches.|Drugi ga vide u Wi-Fi mečevima.|Pemain lain melihatnya di match Wi-Fi.
+PLAYER NAME|IME IGRAČA|NAMA PEMAIN
+Packing audio|Pakiranje zvuka|Mengemas audio
+Packing models|Pakiranje modela|Mengemas model
+Packing models for faster map loads.|Priprema modela za brže učitavanje.|Mengemas model agar peta cepat dimuat.
+Packing sounds for faster map loads.|Priprema zvukova za brže učitavanje.|Mengemas suara agar peta cepat dimuat.
+Path is too long|Putanja je preduga|Jalur terlalu panjang
+Performance|Izvedba|Performa
+Performance may drop in larger matches.|U većim mečevima izvedba može pasti.|Performa bisa turun di match besar.
+Pistol|Pištolj|Pistol
+Play offline|Igraj offline|Main offline
+Play, then reopen this menu|Zaigrajte pa ponovno otvorite izbornik|Mainkan, lalu buka menu ini lagi
+Player|Igrač|Pemain
+Player shadow boost|Posvjetljenje igrača|Penerang pemain
+Please connect the 3DS to Wi-Fi.|Spojite 3DS na Wi-Fi.|Sambungkan 3DS ke Wi-Fi.
+Power|Napajanje|Daya
+Prefill IP with 192.168.|Unaprijed upiši 192.168.|Isi awal IP 192.168.
+Preparing bots|Priprema botova|Menyiapkan bot
+Press X for details|X za detalje|Tekan X untuk detail
+Press X to close|X za zatvaranje|Tekan X untuk menutup
+Press X to open|X za otvaranje|Tekan X untuk membuka
+Previous|Prethodno|Sebelumnya
+Priority|Prioritet|Prioritas
+Quit|Izlaz|Keluar
+Quitting game. Please wait.|Izlazak iz igre. Pričekajte.|Keluar dari game. Harap tunggu.
+REMOVE WALLPAPER|UKLONI POZADINU|HAPUS WALLPAPER
+RESET|PONIŠTI|RESET
+Radar scale|Veličina radara|Ukuran radar
+Random map|Nasumična mapa|Peta acak
+Ready|Spremno|Siap
+Ready: %d / %d|Spremni: %d / %d|Siap: %d / %d
+Recent|Nedavno|Terbaru
+Recording: %s|Snimanje: %s|Merekam: %s
+Red|Crvena|Merah
+Refresh|Osvježi|Segarkan
+Reload|Prepuni|Isi ulang
+Remove|Ukloni|Hapus
+Remove from library|Ukloni iz biblioteke|Hapus dari pustaka
+Remove this wallpaper from your library?|Ukloniti ovu pozadinu iz biblioteke?|Hapus wallpaper ini dari pustaka?
+Rescue|Spašavanje|Penyelamatan
+Reset|Poništi|Reset
+Reset done. Audio rebuilds next launch.|Poništeno. Zvuk se obnavlja pri pokretanju.|Selesai. Audio dibuat ulang nanti.
+Reset done. Caches rebuild next launch.|Poništeno. Predmemorija se obnavlja pri pokretanju.|Selesai. Cache dibuat ulang nanti.
+Reset everything|Poništi sve|Reset semuanya
+Reset everything also clears the audio cache|Poništavanje svega briše i predmemoriju zvuka|Reset semuanya juga menghapus cache audio
+Reset everything also clears the game caches|Poništavanje svega briše i predmemoriju igre|Reset semuanya juga menghapus cache game
+Reset player name|Poništi ime igrača|Reset nama pemain
+Reset preferences|Poništi postavke|Reset preferensi
+Reset to default|Vrati zadano|Kembali ke bawaan
+Resume game|Nastavi igru|Lanjutkan game
+Return to main menu|Glavni izbornik|Ke menu utama
+Return to the main menu to check.|Vratite se u glavni izbornik za provjeru.|Kembali ke menu utama untuk mengecek.
+Rifle|Puška|Senapan
+Rifle first, SMG fallback, then ammo|Puška, inače SMG, zatim streljivo|Senapan, atau SMG, lalu amunisi
+Rifle only, then ammo|Samo puška, zatim streljivo|Hanya senapan, lalu amunisi
+SCOREBOARD|REZULTATI|PAPAN SKOR
+SENSITIVITY|OSJETLJIVOST|SENSITIVITAS
+SETTING HELP|POMOĆ|BANTUAN
+SETTINGS|POSTAVKE|PENGATURAN
+SMG, then ammo|SMG, zatim streljivo|SMG, lalu amunisi
+Same Wi-Fi network required|Potrebna je ista Wi-Fi mreža|Harus satu jaringan Wi-Fi
+Save name|Spremi ime|Simpan nama
+Say what you could help with and in which language. If possible, please write in English.|Napišite s čime i na kojem jeziku možete pomoći. Ako možete, pišite na engleskom.|Tulis apa yang bisa kamu bantu dan dalam bahasa apa. Jika bisa, tulis dalam bahasa Inggris.
+Scan the QR code with your phone.|Skenirajte QR kod mobitelom.|Pindai kode QR dengan ponsel.
+Searching|Traženje|Mencari
+Searching for local games...|Tražim lokalne igre...|Mencari game lokal...
+Secondary|Sekundarno|Sekunder
+Select|Odaberi|Pilih
+Select your appearance|Odaberite izgled|Pilih penampilanmu
+Sensitivity|Osjetljivost|Sensitivitas
+Set name|Postavi ime|Atur nama
+Set which supplies to buy|Odaberite što kupiti|Atur perlengkapan yang dibeli
+Settings|Postavke|Pengaturan
+Settings reset. Some files could not be cleared.|Postavke poništene. Neke datoteke nisu obrisane.|Direset. Beberapa berkas gagal dihapus.
+Settings restored.|Postavke vraćene.|Pengaturan dipulihkan.
+Shotgun|Sačmarica|Shotgun
+Shotgun, then ammo|Sačmarica, zatim streljivo|Shotgun, lalu amunisi
+Show QR code|Prikaži QR kod|Tampilkan kode QR
+Shows depth in matches on the top screen.|Prikazuje dubinu na gornjem zaslonu.|Menampilkan kedalaman di layar atas.
+Small|Malo|Kecil
+Smoke|Dim|Asap
+Sniper|Snajper|Penembak jitu
+Space|Razmak|Spasi
+Spectator|Gledatelj|Penonton
+Standard|Standardno|Standar
+Start a match to add a map.|Pokrenite meč da dodate mapu.|Mulai match untuk menambah peta.
+Start game|Pokreni igru|Mulai game
+Start match|Pokreni meč|Mulai match
+Start offline game|Pokreni offline igru|Mulai game offline
+Still being tested. May run less smoothly.|Još u testiranju. Može raditi slabije.|Masih diuji. Bisa kurang lancar.
+Stop and show QR|Zaustavi i prikaži QR|Berhenti, tampilkan QR
+T forces|T snage|Pasukan T
+TOUCH KEYBOARD|DODIRNA TIPKOVNICA|KEYBOARD SENTUH
+TRANSLATIONS|PRIJEVODI|TERJEMAHAN
+Tabs|Kartice|Tab
+Tap a game to join|Dodirnite igru za ulaz|Ketuk game untuk gabung
+Tap or press any button to close|Dodirnite ili pritisnite tipku za zatvaranje|Ketuk atau tekan tombol untuk menutup
+Tap to close report|Dodirnite za zatvaranje|Ketuk untuk menutup laporan
+The 3D slider sets how strong it is.|3D klizač određuje jačinu.|Slider 3D mengatur kekuatannya.
+The host ended the match.|Domaćin je završio meč.|Host mengakhiri match.
+The library saves a copy cropped to fit.|Biblioteka sprema izrezanu kopiju.|Pustaka menyimpan salinan yang dipotong.
+The server returned an invalid version.|Poslužitelj je vratio neispravnu verziju.|Server mengirim versi tidak valid.
+The update server timed out. (28)|Poslužitelj ažuriranja ne odgovara. (28)|Server pembaruan tidak merespons. (28)
+These assists apply to everyone in this match.|Ova pomoć vrijedi za sve u meču.|Bantuan ini berlaku untuk semua di match.
+These translations were made automatically with a tool.|Ove prijevode automatski je izradio alat.|Terjemahan ini dibuat otomatis dengan alat.
+Three or more wins raise the challenge.|Tri ili više pobjeda povećavaju izazov.|Tiga kemenangan menaikkan tantangan.
+Total players, including the host|Ukupno igrača, s domaćinom|Total pemain, termasuk host
+Touch keyboard|Dodirna tipkovnica|Keyboard sentuh
+Touch keys to type|Dodirnite tipke za pisanje|Ketuk tombol untuk mengetik
+Turn it off to select the host yourself.|Isključite da sami birate domaćina.|Matikan untuk memilih host sendiri.
+Type your name|Upišite ime|Ketik namamu
+UI SCALE|VELIČINA SUČELJA|UKURAN UI
+UI scale|Veličina sučelja|Ukuran UI
+UPDATE AVAILABLE|DOSTUPNO AŽURIRANJE|PEMBARUAN TERSEDIA
+Uncompressed 24-bit BMP (.bmp)|Nekomprimirani 24-bitni BMP (.bmp)|BMP 24-bit tanpa kompresi (.bmp)
+Up|Gore|Atas
+Up to 4096 x 4096 pixels|Do 4096 x 4096 piksela|Maksimum 4096 x 4096 piksel
+Update|Ažuriraj|Perbarui
+Update available|Dostupno ažuriranje|Pembaruan tersedia
+Update available.|Dostupno je ažuriranje.|Pembaruan tersedia.
+Update connection failed (curl %d).|Veza za ažuriranje nije uspjela (curl %d).|Koneksi pembaruan gagal (curl %d).
+Update server returned HTTP %ld.|Poslužitelj je vratio HTTP %ld.|Server pembaruan membalas HTTP %ld.
+Use|Koristi|Pakai
+Use handheld custom bindings|Koristi vlastite tipke|Pakai tombol kustom
+Use wallpaper|Postavi pozadinu|Pakai wallpaper
+VIP Escort|VIP pratnja|Kawal VIP
+Visit GitHub Releases to update.|Za ažuriranje posjetite GitHub Releases.|Buka GitHub Releases untuk memperbarui.
+WALLPAPER|POZADINA|WALLPAPER
+WALLPAPER LIBRARY|BIBLIOTEKA POZADINA|PUSTAKA WALLPAPER
+Waiting for another player|Čeka se drugi igrač|Menunggu pemain lain
+Waiting for player scores|Čekaju se rezultati|Menunggu skor pemain
+Wallpaper %d|Pozadina %d|Wallpaper %d
+Wallpaper library|Biblioteka pozadina|Pustaka wallpaper
+Want to help with translations?|Želite pomoći s prijevodima?|Mau bantu menerjemahkan?
+Weapon|Oružje|Senjata
+Weapon > ammo > gear|Oružje > streljivo > oprema|Senjata > amunisi > perlengkapan
+Weapon > gear > ammo|Oružje > oprema > streljivo|Senjata > perlengkapan > amunisi
+Whether a player name has been chosen|Je li ime igrača odabrano|Apakah nama sudah dipilih
+White|Bijela|Putih
+Wi-Fi unavailable|Wi-Fi nije dostupan|Wi-Fi tidak tersedia
+Wi-Fi unavailable. Check system connection.|Wi-Fi nije dostupan. Provjerite vezu.|Wi-Fi tidak tersedia. Cek koneksi.
+Works offline or with humans on one team.|Radi offline ili kad su ljudi u istom timu.|Untuk offline atau manusia satu tim.
+Would you like to help with better wording, or add a language that is not listed? Please contact the developer:|Želite predložiti bolje izraze ili jezik koji nije na popisu? Javite se programeru:|Mau menyarankan kata yang lebih baik, atau bahasa yang belum ada? Hubungi pengembang:
+Yellow|Žuta|Kuning
+You are on the latest version|Imate najnoviju verziju|Ini versi terbaru
+You can also check manually in Network.|Možete provjeriti i ručno pod Mreža.|Bisa juga dicek manual di Jaringan.
+You have the latest version.|Imate najnoviju verziju.|Kamu sudah pakai versi terbaru.
+Your saved weapon and supplies|Vaše spremljeno oružje i oprema|Senjata dan perlengkapan tersimpan
+and removes imported wallpapers.|i uklanja uvezene pozadine.|dan menghapus wallpaper impor.
+as 3DS performance improves.|kako se izvedba na 3DS-u poboljša.|seiring performa 3DS membaik.
+closed joining|ulaz zatvoren|gabung ditutup
+did not respond|ne odgovara|tidak merespons
+3D support|3D podrška|Dukungan 3D
+Always start with bomb|Uvijek počni s bombom|Selalu mulai bawa bom
+On: a Terrorist player gets it, not a bot.|Da: dobiva je igrač terorist, ne bot.|Aktif: pemain Teroris yang bawa, bukan bot.
+Several players take turns.|Više igrača se izmjenjuje.|Jika banyak pemain, bergiliran.
+Off: bots can get it too.|Ne: mogu je dobiti i botovi.|Mati: bot juga bisa membawanya.
+In Wi-Fi matches, the host's setting counts.|U Wi-Fi mečevima vrijedi domaćinova postavka.|Di match Wi-Fi, ikut pengaturan host.
+WELCOME|DOBRODOŠLI|SELAMAT DATANG
+Hi there.|Bok.|Halo.
+A few quick choices before you play.|Nekoliko brzih izbora prije igre.|Beberapa pilihan singkat sebelum bermain.
+You can change them later in Settings.|Kasnije ih možete promijeniti u Postavkama.|Bisa diubah nanti di Pengaturan.
+FASTER LOADING|BRŽE UČITAVANJE|MUAT LEBIH CEPAT
+Pack your sounds and models so maps load sooner?|Zapakirati zvukove i modele da se mape brže učitavaju?|Kemas suara dan model agar peta lebih cepat dimuat?
+Saves about 5 to 10 seconds per map.|Štedi oko 5 do 10 sekundi po mapi.|Hemat sekitar 5 sampai 10 detik per peta.
+You can cancel if you change your mind.|Možete odustati ako se predomislite.|Bisa dibatalkan jika berubah pikiran.
+Yes, do it now|Da, odmah|Ya, sekarang
+Not now|Ne sada|Nanti saja
+Finish later|Završi kasnije|Lanjut nanti
+YOUR NAME|VAŠE IME|NAMA KAMU
+What should others call you?|Kako da vas drugi zovu?|Mau dipanggil apa oleh pemain lain?
+Tap to type a name|Dodirnite za upis imena|Ketuk untuk mengetik nama
+QUICK GUIDE|KRATKI VODIČ|PANDUAN SINGKAT
+See how everything works?|Želite li vidjeti kako sve radi?|Lihat cara kerja semuanya?
+It takes under a minute.|Traje manje od minute.|Kurang dari satu menit.
+Show me|Pokaži mi|Tunjukkan
+No thanks|Ne, hvala|Tidak usah
+Starting a game|Pokretanje igre|Memulai game
+Play offline games against bots.|Igrajte offline protiv botova.|Main offline melawan bot.
+Wi-Fi games|Wi-Fi igre|Game Wi-Fi
+Host a Wi-Fi match, or join one hosted by a nearby 3DS.|Pokrenite Wi-Fi meč ili se pridružite 3DS-u u blizini.|Buat pertandingan Wi-Fi, atau gabung dengan 3DS di dekatmu.
+Menu buttons|Gumbi izbornika|Tombol menu
+Settings, keyboard and quit.|Postavke, tipkovnica i izlaz.|Pengaturan, papan ketik, dan keluar.
+Use Settings to set the game up your way.|U Postavkama prilagodite igru sebi.|Atur game sesukamu di Pengaturan.
+In game|U igri|Dalam game
+Before the game starts, choose your faction and team here.|Prije početka ovdje odaberite frakciju i tim.|Sebelum game dimulai, pilih faksi dan tim di sini.
+Shoot|Pucaj|Tembak
+Plant, defuse and scope|Postavi, deaktiviraj i ciljnik|Pasang, jinakkan, dan teropong
+Change weapon or item|Promjena oružja ili predmeta|Ganti senjata atau barang
+Buy, inside a buy zone|Kupnja u zoni kupnje|Beli, di zona beli
+Using Auto Buy|Auto kupnja|Beli otomatis
+Buy your kit in one go: press {A} in the buy menu, or tap Auto Buy.|Kupite opremu odjednom: pritisnite {A} u izborniku kupnje ili dodirnite Auto kupnja.|Beli perlengkapan sekaligus: tekan {A} di menu beli, atau ketuk Beli otomatis.
+Change what it buys anytime in Settings.|Što kupuje možete uvijek promijeniti u Postavkama.|Ubah isinya kapan saja di Pengaturan.
+Stay up to date|Budite ažurni|Tetap terbaru
+Connect to Wi-Fi now and then.|Povremeno se spojite na Wi-Fi.|Sesekali sambungkan ke Wi-Fi.
+Updates can bring performance upgrades and new features.|Ažuriranja mogu donijeti bolje performanse i nove mogućnosti.|Pembaruan bisa membawa performa lebih baik dan fitur baru.
+Tap to continue|Dodirnite za nastavak|Ketuk untuk lanjut
+Press Next|Pritisnite Dalje|Tekan Berikutnya
+Tap to close|Dodirnite za zatvaranje|Ketuk untuk menutup
+Use / Scope|Koristi / Ciljnik|Pakai / Teropong
+Pack sounds and models|Zapakiraj zvukove i modele|Kemas suara dan model
+Reset done. Setup runs next launch.|Poništeno. Postavljanje pri idućem pokretanju.|Selesai direset. Penyiapan muncul saat dibuka lagi.
+Buy menu|Izbornik kupnje|Menu beli
+Pistols|Pištolji|Pistol
+Shotguns|Sačmarice|Shotgun
+SMGs|Strojnice|SMG
+Rifles|Puške|Senapan
+Machine guns|Strojnice (teške)|Senapan mesin
+Primary ammo|Glavno streljivo|Amunisi utama
+Equipment|Oprema|Perlengkapan
+Auto-select|Automatski|Otomatis
+Takes about 2 minutes, once.|Traje oko 2 minute, samo jednom.|Perlu sekitar 2 menit, sekali saja.
+Standard [With C-Stick]|Standardno [s C-Stickom]|Standar [dengan C-Stick]
+Standard [Without C-Stick]|Standardno [bez C-Sticka]|Standar [tanpa C-Stick]
+Layout|Raspored|Tata letak
+More|Više|Lainnya
+First page|Stranica 1|Halaman 1
+Clear|Očisti|Kosongkan
+Move up|Naprijed|Maju
+Move down|Natrag|Mundur
+Move left|Lijevo|Geser kiri
+Move right|Desno|Geser kanan
+Look|Pogled|Melihat
+Look up|Gledaj gore|Lihat atas
+Look down|Gledaj dolje|Lihat bawah
+Look left|Gledaj lijevo|Lihat kiri
+Look right|Gledaj desno|Lihat kanan
+Alt fire|Druga paljba|Tembakan alt.
+Next weapon|Iduće oružje|Senjata berikut
+Previous weapon|Prethodno oružje|Senjata sebelumnya
+Flashlight|Svjetiljka|Senter
+Not set|Nije postavljeno|Belum diatur
+Mixed|Miješano|Campuran
+D-pad Up|D-pad gore|D-pad atas
+D-pad Down|D-pad dolje|D-pad bawah
+D-pad Left|D-pad lijevo|D-pad kiri
+D-pad Right|D-pad desno|D-pad kanan
+Move a stick, or press the D-pad or A, B, X or Y.|Pomakni palicu ili pritisni D-pad ili A, B, X ili Y.|Gerakkan stik, atau tekan D-pad atau A, B, X, atau Y.
+Press the button to use for this.|Pritisni tipku za ovo.|Tekan tombol untuk ini.
+Closing game|Zatvaranje igre|Menutup game
+Reset everything also clears game caches and imported wallpapers, then closes the game. Open it again to set it up.|Vraćanje svega briše i predmemoriju i dodane pozadine, a zatim zatvara igru. Ponovno je otvori za postavljanje.|Reset semua juga menghapus cache dan wallpaper impor, lalu menutup game. Buka lagi untuk mengatur.
+Reset done. Open the game again to set it up.|Vraćeno. Ponovno otvori igru za postavljanje.|Selesai direset. Buka lagi game untuk mengatur.
+Game options|Opcije igre|Opsi permainan
+GAME OPTIONS|OPCIJE IGRE|OPSI PERMAINAN
+Maximum players over Wi-Fi|Najviše igrača preko Wi-Fi|Maks. pemain lewat Wi-Fi
+Game rules|Pravila igre|Aturan main
+Endless|Beskrajno|Tanpa akhir
+Full match|Cijeli meč|Laga penuh
+Short match|Kratki meč|Laga singkat
+Play as long|Igraj koliko|Main selama
+as you like|želiš|kamu mau
+No winner|Bez pobjednika|Tanpa pemenang
+First to 16|Prvi do 16|Pertama ke 16
+Swap sides|Zamjena strana|Tukar sisi
+after 15|nakon 15|setelah 15
+First to 8|Prvi do 8|Pertama ke 8
+Stay on|Ostaješ na|Tetap di
+your side|svojoj strani|sisimu
+rounds|rundi|ronde
+Match over|Meč je gotov|Laga selesai
+Restart the match?|Igrati ponovno?|Ulangi laga?
+Waiting for the host|Čekanje domaćina|Menunggu host
+No returns to the main menu.|Ne vraća u glavni izbornik.|Tidak kembali ke menu utama.
+The host can restart the match.|Domaćin može ponovno pokrenuti.|Host dapat mengulang laga.
+Yes|Da|Ya
+No|Ne|Tidak

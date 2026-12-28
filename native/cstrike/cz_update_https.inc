@@ -1,10 +1,16 @@
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include "cz_update_ca.inc"
 #include "cz_update_version.h"
 
 #define UPDATE_URL "https://updates.5chech.uk/cs"
 #define UPDATE_RELEASES "https://github.com/5chech/CZ3DS/releases"
-enum { UP_IDLE, UP_CHECKING, UP_CURRENT, UP_AVAILABLE, UP_FAILED, UP_IN_MATCH };
-enum { UP_SOCKET=-1, UP_THREAD=-2, UP_INVALID=-3, UP_WIFI=-4 };
+enum { UP_IDLE, UP_CHECKING, UP_CURRENT, UP_AVAILABLE, UP_FAILED, UP_IN_MATCH, UP_CLOSING };
+enum { UP_SOCKET=-1, UP_THREAD=-2, UP_INVALID=-3, UP_WIFI=-4, UP_OFFLINE=-5 };
 static struct {
     Thread thread;
     int canceled, code;
@@ -100,15 +106,51 @@ static CURLcode UpdateCurl(CURL *curl)
     return code;
 }
 
+/* 1 when a well-known address answers. They are given as numbers, so no name has to be looked up,
+ * and either of the two is enough. Called only after the check itself failed. */
+static int UpdateOnline(void)
+{
+    static const char *const addresses[]={"1.1.1.1","8.8.8.8"};
+    for (unsigned i=0;i<sizeof(addresses)/sizeof(addresses[0]);++i) {
+        const int s=socket(AF_INET,SOCK_STREAM,0);
+        if (s<0) return 0;
+        struct sockaddr_in to;
+        memset(&to,0,sizeof(to));
+        to.sin_family=AF_INET;
+        to.sin_port=htons(443);
+        to.sin_addr.s_addr=inet_addr(addresses[i]);
+        fcntl(s,F_SETFL,fcntl(s,F_GETFL,0)|O_NONBLOCK);
+        int answered=connect(s,(struct sockaddr *)&to,sizeof(to))==0;
+        if (!answered && (errno==EINPROGRESS || errno==EWOULDBLOCK || errno==EAGAIN)) {
+            struct pollfd wait={.fd=s,.events=POLLOUT};
+            for (int tries=0;tries<12 && !UpdateAborted(NULL,0,0,0,0);++tries) {
+                const int ready=poll(&wait,1,250);
+                if (!ready) continue;
+                int error=0;
+                socklen_t size=sizeof(error);
+                answered=ready>0 && !(wait.revents&(POLLERR|POLLHUP)) &&
+                    (getsockopt(s,SOL_SOCKET,SO_ERROR,&error,&size) || !error);
+                break;
+            }
+        }
+        close(s);
+        if (answered) return 1;
+        if (UpdateAborted(NULL,0,0,0,0)) return 1;
+    }
+    return 0;
+}
+
 static void DownloadUpdateVersion(void *unused)
 {
     (void)unused;
     if (UpdateAborted(NULL,0,0,0,0)) return;
     if (acInit()==0) {
-        u32 status=0;
+        u32 status=0, wifi=1;
         Result result=ACU_GetStatus(&status);
+        // 0 when the console holds no connection to an access point, such as after a wrong password
+        if (R_FAILED(ACU_GetWifiStatus(&wifi))) wifi=1;
         acExit();
-        if (!result && status==1) { updateRequest.code=UP_WIFI; return; }
+        if ((!result && status==1) || !wifi) { updateRequest.code=UP_WIFI; return; }
     }
     updateRequest.code=curl_global_init(CURL_GLOBAL_DEFAULT);
     if (updateRequest.code) return;
@@ -116,6 +158,11 @@ static void DownloadUpdateVersion(void *unused)
     updateRequest.code=curl ? UpdateCurl(curl) : CURLE_OUT_OF_MEMORY;
     if (curl) curl_easy_cleanup(curl);
     curl_global_cleanup();
+    // A server that cannot be reached and a console that is not online fail alike.
+    if ((updateRequest.code==CURLE_COULDNT_RESOLVE_HOST || updateRequest.code==CURLE_COULDNT_CONNECT ||
+         updateRequest.code==CURLE_OPERATION_TIMEDOUT || updateRequest.code==CURLE_SEND_ERROR ||
+         updateRequest.code==CURLE_RECV_ERROR) && !updateRequest.http && !UpdateOnline())
+        updateRequest.code=UP_OFFLINE;
 }
 
 int CZUI_UpdateNetworkBusy(void)

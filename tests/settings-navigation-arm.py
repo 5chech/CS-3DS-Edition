@@ -1,34 +1,11 @@
-"""Exercise live HUD scale bounds and direct Create Game section navigation."""
+"""Exercise direct Create Game section navigation."""
 from pathlib import Path
 import runpy
 import re
-import struct
 import subprocess
-from unicorn.arm_const import UC_ARM_REG_S0
 
 arm = runpy.run_path(str(Path(__file__).with_name("cs-controls-arm.py")))
 cpu, symbols = arm["cpu"], arm["symbols"]
-current_scale = 0.5
-messages = []
-def value():
-    cpu.reg_write(UC_ARM_REG_S0, struct.unpack("<I",struct.pack("<f",current_scale))[0])
-def set_value():
-    global current_scale
-    assert arm["string"](arm["r"](0)) == "hud_scale"
-    current_scale = struct.unpack("<f",struct.pack("<I",cpu.reg_read(UC_ARM_REG_S0)))[0]
-arm["hook"]("Cvar_VariableValue", value)
-arm["hook"]("Cvar_SetFloat", set_value)
-arm["hook"]("CL_CenterPrint",lambda:messages.append(arm["string"](arm["r"](0))))
-arm["call"]("CZCS_AdjustHUD",1)
-assert abs(current_scale - 0.525) < 0.00001 and messages[-1]=="HUD scale 0.525"
-for _ in range(10): arm["call"]("CZCS_AdjustHUD",1)
-assert current_scale==0.625
-for _ in range(30): arm["call"]("CZCS_AdjustHUD",0xffffffff)
-assert abs(current_scale-0.3)<0.00001
-arm["put"](arm["dest"],2)
-arm["call"]("CZCS_AdjustHUD",1)
-assert abs(current_scale-0.3)<0.00001
-
 expressions=["sizeof(CMenuCreateGame)"]
 expressions += ["(unsigned)&((CMenuCreateGame*)0)->"+name for name in
                 ("msgBox.iFlags","mapsList","hostName","password","done")]
@@ -56,4 +33,4 @@ navigate(obj+host,131,obj+maps)
 navigate(obj+maps,130,obj+host)
 navigate(obj+password,130,button)
 navigate(obj+maps,131,button)
-print("PASS: live HUD step, center value, lower/upper limits, menu guard and section navigation without traversing list rows")
+print("PASS: section navigation without traversing list rows")

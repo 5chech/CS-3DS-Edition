@@ -2,6 +2,15 @@
 
 Only selected beta milestones are listed. The Git history retains source changes between them.
 
+## 0.31.0-beta — 28 December 2026
+
+- Added a top-screen score display, match rules with side swapping, and a restart prompt.
+- Added a Game options page with a player limit of 2 to 12. More than 5 human players is untested.
+- Added experimental stereoscopic 3D.
+- Added 22 menu languages, first-start welcome screens and control layouts.
+- Improved frame rates in busy matches, app start-up and map loading.
+- Improved bots, including grenade use and bomb planting.
+
 ## 0.30.0-beta — 22 December 2026
 
 - Added bot navigation, improved bot behavior and adaptive difficulty.

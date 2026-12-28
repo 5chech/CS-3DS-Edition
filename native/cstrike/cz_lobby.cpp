@@ -7,6 +7,91 @@ static int lastTeam[33], message;
 static float nextUpdate, balanceUntil, nextRecovery;
 static unsigned sampled[33];
 static float firstSample[33];
+// Match rules, the score and who won each round. Every person is sent all of it, so that
+// someone who joins late sees the same as the host.
+static const int matchNeed[3]={0,16,8}, matchRounds[3]={0,30,15};
+static int matchMessage, matchRules, matchPlayed;
+static unsigned matchHistory; // bit (round % 32) is set when the Terrorists won that round
+static bool swapDue, restartDue;
+static float restartAt, sentAt[33];
+static unsigned char sent[33][12];
+static CHalfLifeMultiplay *Rules() { return static_cast<CHalfLifeMultiplay*>(g_pGameRules); }
+static bool MatchOver() {
+ if(!matchRules || !g_pGameRules)return false;
+ const int ct=Rules()->m_iNumCTWins, t=Rules()->m_iNumTerroristWins;
+ return ct>=matchNeed[matchRules] || t>=matchNeed[matchRules] || ct+t>=matchRounds[matchRules];
+}
+bool CZMatch_Holds() { return MatchOver(); }
+static void MatchClear() {
+ matchPlayed=0;matchHistory=0;swapDue=restartDue=false;
+ memset(sent,0,sizeof(sent));memset(sentAt,0,sizeof(sentAt));
+}
+void CZMatch_RoundEnd(int winStatus) {
+ if(Rules()->m_bRoundTerminating || (winStatus!=WINSTATUS_CTS && winStatus!=WINSTATUS_TERRORISTS))return;
+ const unsigned bit=1u<<(matchPlayed&31);
+ if(winStatus==WINSTATUS_TERRORISTS)matchHistory|=bit;else matchHistory&=~bit;
+ ++matchPlayed;
+ if(matchRules==1 && matchPlayed==15)swapDue=true;
+ CZDiag_Log("phase=match_round played=%d terrorist=%d rules=%d",matchPlayed,winStatus==WINSTATUS_TERRORISTS,matchRules);
+}
+// Half time: everyone changes sides and starts again with a pistol and the starting money.
+static void SwapSides() {
+ Rules()->SwapAllPlayers();
+ matchHistory^=0x7FFF; // the marks follow the team that won, like the score
+ for(int i=1;i<=gpGlobals->maxClients;++i) {
+  CBasePlayer *p=(CBasePlayer*)UTIL_PlayerByIndex(i);
+  if(!p || (p->pev->flags&FL_DORMANT) || (p->m_iTeam!=CT && p->m_iTeam!=TERRORIST))continue;
+  p->RemoveAllItems(FALSE);
+  p->RemoveShield();
+  p->pev->armorvalue=0;p->m_iKevlar=ARMOR_TYPE_EMPTY;
+  p->m_bNotKilled=false;
+  p->AddAccount((int)CVAR_GET_FLOAT("mp_startmoney")-p->m_iAccount);
+ }
+ Rules()->m_iRoundWinStatus=WINNER_NONE;
+ CZDiag_Log("phase=match_swap");
+}
+static void MatchSend() {
+ if(!g_pGameRules)return;
+ CHalfLifeMultiplay *rules=Rules();
+ const bool over=MatchOver() && rules->m_bRoundTerminating;
+ const int state=restartDue ? 3 : over ? 2 : rules->m_bRoundTerminating ? 1 : 0;
+ const int ct=rules->m_iNumCTWins, t=rules->m_iNumTerroristWins;
+ int seconds=(int)rules->TimeRemaining();
+ if(seconds<0 || state)seconds=0;
+ for(int i=1;i<=gpGlobals->maxClients;++i) {
+  CBasePlayer *p=(CBasePlayer*)UTIL_PlayerByIndex(i);
+  if(!p || p->IsBot() || (p->pev->flags&FL_DORMANT)){memset(sent[i],0,sizeof(sent[i]));continue;}
+  const bool joined=!CZLobby_Waiting() && (p->m_iJoiningState==JOINED || p->m_iTeam==SPECTATOR);
+  const unsigned history=matchHistory;
+  unsigned char now[12]={1,(unsigned char)matchRules,(unsigned char)Q_min(ct,255),(unsigned char)Q_min(t,255),
+   (unsigned char)Q_min(matchPlayed,255),(unsigned char)history,(unsigned char)(history>>8),
+   (unsigned char)(history>>16),(unsigned char)(history>>24),
+   (unsigned char)(state | (!p->IsAlive())<<2 | (i==1)<<3 | joined<<4),
+   (unsigned char)seconds,(unsigned char)(seconds>>8)};
+  // Sent again every second: a message to someone still connecting is lost.
+  if(!memcmp(now,sent[i],sizeof(now)) && gpGlobals->time-sentAt[i]<1.0f && gpGlobals->time>=sentAt[i])continue;
+  memcpy(sent[i],now,sizeof(now));sentAt[i]=gpGlobals->time;
+  MESSAGE_BEGIN(MSG_ONE,matchMessage,NULL,p->pev);
+  for(int b=0;b<12;++b)WRITE_BYTE(now[b]);
+  MESSAGE_END();
+ }
+}
+static void MatchThink() {
+ static bool wasOver;
+ const bool over=MatchOver() && Rules()->m_bRoundTerminating;
+ if(over && !wasOver) {
+  CVAR_SET_FLOAT("bot_stop",1);
+  CZDiag_Log("phase=match_over ct=%d t=%d",Rules()->m_iNumCTWins,Rules()->m_iNumTerroristWins);
+ }
+ wasOver=over;
+ if(restartDue && (gpGlobals->time>=restartAt || gpGlobals->time<restartAt-10.0f)) {
+  restartDue=false;
+  CVAR_SET_FLOAT("bot_stop",CVAR_GET_FLOAT("cz_neutral_bots") ? 1 : 0);
+  Rules()->m_bCompleteReset=true;
+  Rules()->RestartRound();
+ }
+ MatchSend();
+}
 static CBasePlayer *Player(int index) {
  CBasePlayer *p=(CBasePlayer*)UTIL_PlayerByIndex(index);
  return p && !(p->pev->flags&FL_DORMANT) ? p : NULL;
@@ -29,6 +114,10 @@ void CZLobby_Reset() {
  memset(sampled,0,sizeof(sampled));
  memset(ready,0,sizeof(ready));memset(ownedFreeze,0,sizeof(ownedFreeze));memset(lastTeam,-1,sizeof(lastTeam));
  message=REG_USER_MSG("CZLobby",18);
+ matchMessage=REG_USER_MSG("CZMatch",12);
+ matchRules=(int)CVAR_GET_FLOAT("cz_rules");
+ if(matchRules<0 || matchRules>2)matchRules=0;
+ MatchClear();
  CVAR_SET_FLOAT("cz_join_open",1);
  CVAR_SET_FLOAT("bot_stop",CZLobby_Waiting() || CVAR_GET_FLOAT("cz_neutral_bots") ? 1 : 0);
  CZDiag_Log("phase=lobby_reset enabled=%d neutral=%.0f",enabled,CVAR_GET_FLOAT("cz_neutral_bots"));
@@ -38,7 +127,7 @@ void CZLobby_Player(CBasePlayer *p) {
  if(!p || (p->pev->flags&FL_DORMANT))return;
  int i=p->entindex();if(i<1 || i>32)return;
  // Spectators may explore a hosted map while players choose teams and ready up.
- bool freeze=(CZLobby_Waiting() && p->m_iTeam!=SPECTATOR) ||
+ bool freeze=((CZLobby_Waiting() || (MatchOver() && Rules()->m_bRoundTerminating)) && p->m_iTeam!=SPECTATOR) ||
   (p->IsBot() && CVAR_GET_FLOAT("cz_neutral_bots")!=0);
  if(freeze) {
   if(!(p->pev->flags & FL_FROZEN)){p->pev->flags|=FL_FROZEN;ownedFreeze[i]=true;}
@@ -53,6 +142,11 @@ void CZLobby_Player(CBasePlayer *p) {
  }
 }
 bool CZLobby_Command(CBasePlayer *p,const char *cmd) {
+ if(!strcmp(cmd,"cz_restart")) {
+  // Only the host, who is player 1, offline as well.
+  if(p && p->entindex()==1 && MatchOver() && !restartDue){restartDue=true;restartAt=gpGlobals->time+1.6f;CZDiag_Log("phase=match_restart");}
+  return true;
+ }
  if(strcmp(cmd,"cz_ready") && strcmp(cmd,"cz_start") && strcmp(cmd,"cz_joining"))return false;
  if(!enabled || !p || p->IsBot())return true;
  int i=p->entindex();if(i<1 || i>32)return true;
@@ -120,6 +214,7 @@ bool CZLobby_Think() {
    WRITE_BYTE(CVAR_GET_FLOAT("cz_player_shadow_lift")!=0); MESSAGE_END();
   }
  }
+ MatchThink();
  return CZLobby_Waiting();
 }
 
@@ -154,6 +249,8 @@ bool CZLobby_BalanceBots() {
 }
 
 void CZLobby_Round() {
+ if(Rules()->m_bCompleteReset)MatchClear();
+ else if(swapDue){swapDue=false;SwapSides();}
  if(!CVAR_GET_FLOAT("cz_fill_bots"))return;
  balanceUntil=gpGlobals->time+4.0f;
  // Refill before the ordinary RestartRound respawn pass, even with freezetime 0.

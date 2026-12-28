@@ -80,20 +80,37 @@ call("CZCS_RegisterSettings")
 assert call("CZCS_AutoJoin")==1
 call("CZCS_ToggleAutoJoin")
 assert call("CZCS_AutoJoin")==0
+assert call("CZCS_ShowFPS") == 0 and call("CZCS_ReportsEnabled") == 0 and call("CZCS_Stereo") == 1
+call("CZCS_ToggleFPS")
+assert call("CZCS_ShowFPS") == 1 and float(cvstring("cl_showfps")) == 1
 call("CZCS_ToggleFPS")
 assert call("CZCS_ShowFPS") == 0 and float(cvstring("cl_showfps")) == 0
 call("CZCS_SetSize",1,1)
 assert abs(float(cvstring("cz_radar_size")) - .525) < 1e-5
 assert abs(float(cvstring("hud_scale")) - .600) < 1e-5
-call("CZCS_ToggleProfile")
-call("CZCS_NextAction",0)
-assert arm["string"](call("CZCS_ActionLabel",0)) == "Crouch"
-assert call("CZCS_GameKey",10,13) == 133
-call("CZCS_ToggleProfile")
-assert call("CZCS_GameKey",10,13) == 13
-call("CZCS_ToggleProfile")
-assert call("CZCS_GameKey",10,13) == 133
-call("CZCS_ApplyDefaults")
+# The layout follows the console until one is chosen; custom starts with nothing on it.
+console=next(a for n,a in sym.items() if n=="has" or n.startswith("has."))
+def c_stick(on): put(console,int(on))
+def row(n): return arm["string"](call("CZCS_RowValue",n))
+FIRE,JUMP,CROUCH,MOVE,LOOK=8,10,11,18,19
+A,R,X,DUP,CPAD_UP,CSTICK_UP=1,6,3,9,14,18
+c_stick(True); assert call("CZCS_Layout")==0 and row(LOOK)=="C-Stick" and row(FIRE)=="R" and row(JUMP)=="X"
+c_stick(False); assert call("CZCS_Layout")==1 and row(LOOK)=="A B X Y" and row(JUMP)=="D-pad Up" and row(MOVE)=="Circle Pad"
+c_stick(True); call("CZCS_NextLayout"); assert call("CZCS_Layout")==1
+call("CZCS_NextLayout"); assert call("CZCS_Layout")==2
+assert all(row(n)=="Not set" for n in range(20))
+call("CZCS_Bind",FIRE,R); assert row(FIRE)=="R"
+call("CZCS_Bind",CROUCH,R); assert row(CROUCH)=="R" and row(FIRE)=="Not set"
+call("CZCS_Bind",MOVE,CPAD_UP); assert row(MOVE)=="Circle Pad"
+call("CZCS_Bind",LOOK,DUP); assert row(LOOK)=="D-pad" and row(MOVE)=="Circle Pad"
+call("CZCS_Bind",JUMP,CSTICK_UP); assert row(JUMP)=="Not set"  # one button, not a stick
+call("CZCS_Bind",MOVE,0); assert row(MOVE)=="Not set"
+c_stick(False); assert call("CZCS_Layout")==2  # a chosen layout stays, whatever the console
+call("CZCS_ApplyDefaults"); assert call("CZCS_Layout")==2
+call("CZCS_ResetSettings"); assert call("CZCS_Layout")==1
+c_stick(True); assert call("CZCS_Layout")==0
+call("CZCS_NextLayout"); call("CZCS_NextLayout"); assert row(CROUCH)=="Not set"
+call("CZCS_ResetSettings")
 assert float(cvstring("cl_showfps")) == 0
 
 initialized, = layout(["&dma.initialized"])
@@ -121,18 +138,18 @@ assert freed_samples == sample_buffers
 assert all(get(pointers[i] + cache) == 0 for i in range(2))
 assert call("S_RegisterSound", text("test/s1.wav")) == 1
 assert call("S_GetSfxByHandle", 1) == pointers[1]
-# Loose installs retain only a bounded set of shared samples between maps.
+# Loose installs keep 5 MB of sounds between maps, and 512 KB of radio. Other voices go.
 wav_size, wav_size_offset = layout(["sizeof(wavdata_t)", "&((wavdata_t*)0)->size"])
 arm["hook"]("CZDiag_UsesLooseSteamData",lambda:1)
 shared = [call("S_GetSfxByHandle",call("S_RegisterSound",text(name)))
-          for name in ("weapons/test_a.wav","weapons/test_b.wav","ambience/test.wav")]
+          for name in ("weapons/test_a.wav","weapons/test_b.wav","ambience/test.wav","radio/test.wav","bot/test.wav")]
 decoded = [arm["alloc"](wav_size) for _ in shared]
-for ptr, wav, size in zip(shared,decoded,(512*1024,512*1024,32)):
+for ptr, wav, size in zip(shared,decoded,(3<<20,3<<20,32,32,32)):
     put(wav+wav_size_offset,size)
     put(ptr+cache,wav)
 call("S_ReleaseMapSamples")
-assert [get(ptr+cache) for ptr in shared] == [decoded[0],0,0]
-assert freed_samples[-2:] == decoded[1:]
+assert [get(ptr+cache) for ptr in shared] == [decoded[0],0,decoded[2],decoded[3],0]
+assert freed_samples[-2:] == [decoded[1],decoded[4]]
 call("S_FreeSounds")
 assert call("S_GetSfxByHandle",0) == 0
 assert call("S_RegisterSound",text("test/new.wav")) == 0

@@ -7,6 +7,7 @@
 #include "cz_touch_ui.h"
 #include "cz_controls.h"
 #include "cz3ds_diag.h"
+#include "cz_memory_diag.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,12 +74,13 @@ int CZLAN_Start(int map, int teamSize, int level, int wifi, int humanLimit)
     int bots = level!=-1 && CZLAN_MapBots(map);
     int slots=wifi && humanLimit>teamSize*2 ? humanLimit : teamSize*2;
     char command[512];
-    snprintf(command,sizeof(command),"%smenu_connectionprogress localserver;wait;wait;wait;"
+    snprintf(command,sizeof(command),"%smenu_connectionprogress localserver;wait;wait;wait;set cz_rules %d;"
         "deathmatch 1;coop 0;sv_lan 1;maxplayers %d;set cz_lan_match %d;set cz_fill_bots %d;set cz_human_limit %d;set cz_team_target %d;"
         "set cz_bot_count %d;set cz_bot_level %d;set cz_bot_match %d;set cz_neutral_bots %d;bot_quota 0;"
         "sv_allowdownload 0;sv_allowupload 0;cl_allowdownload 0;latch;map %s\n",
-        SV_Active() ? "endgame;" : "",slots,wifi,bots,humanLimit,teamSize,teamSize*2-1,level<0 ? 0 : level,bots,level==-2,czMaps[map].name);
+        SV_Active() ? "endgame;" : "",CZCS_MatchRules(),slots,wifi,bots,humanLimit,teamSize,teamSize*2-1,level<0 ? 0 : level,bots,level==-2,czMaps[map].name);
     CZDiag_Log("phase=match_setup wifi=%d map=%s slots=%d bots=%d difficulty=%d",wifi,czMaps[map].name,slots,bots,level);
+    CZIO_Start();
     Cbuf_AddText(command); return 1;
 }
 static void SendProbe(netadr_t address)
@@ -195,7 +197,7 @@ int CZLAN_Approved(netadr_t a) { return hasApproved && NET_CompareAdr(a,approved
 
 void CZLAN_Host_f(void) {
  int map=-1; for(int i=0;i<CZLAN_MapCount();++i) if(!strcmp(CZLAN_MapName(i),Cmd_Argv(1)))map=i;
- CZLAN_Start(map,atoi(Cmd_Argv(2)),atoi(Cmd_Argv(3)),1,5);
+ CZLAN_Start(map,atoi(Cmd_Argv(2)),atoi(Cmd_Argv(3)),1,CZCS_MaxPlayers());
 }
 void CZLAN_Join_f(void) { CZLAN_JoinAddress(Cmd_Argv(1)); }
 

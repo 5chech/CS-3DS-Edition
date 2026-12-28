@@ -330,7 +330,7 @@ call("CZUI_SetContext",1)
 call("CZUI_ClearMenu")
 draw()
 call("CZUI_ScoreBegin")
-for i in range(32): call("CZUI_ScoreRow",i,text("Player "+str(i)),i,i//2,25,1+i%2,0,i==0)
+for i in range(32): call("CZUI_ScoreRow",i,text("Player "+str(i)),i,i//2,25,1+i%2,0,i==0,100)
 call("CZUI_ScoreEnd")
 draw()
 save("bottom-score-stress.png")
@@ -340,7 +340,7 @@ for _ in range(5):call("CZUI_PanelTouch",170,12)
 assert get(symbols["scorePage"])==0
 call("CZUI_ScoreBegin")
 for i,name in enumerate(["Player", "Alpha", "Bravo", "Charlie", "Delta", "Long name for clipping test"]):
-    call("CZUI_ScoreRow",i,text(name),i*2,i,25+i,2 if i<3 else 1,0,i==0)
+    call("CZUI_ScoreRow",i,text(name),i*2,i,25+i,2 if i<3 else 1,0,i==0,100)
 call("CZUI_ScoreEnd")
 assert call("CZUI_Dirty")==1
 draw()
@@ -348,7 +348,7 @@ save("bottom-main.png")
 before=bytes(cpu.mem_read(fb,320*240*2))
 call("CZUI_ScoreBegin")
 for i,name in enumerate(["Player", "Alpha", "Bravo", "Charlie", "Delta", "Long name for clipping test"]):
-    call("CZUI_ScoreRow",i,text(name),i*2+1,i,25+i,2 if i<3 else 1,0,i==0)
+    call("CZUI_ScoreRow",i,text(name),i*2+1,i,25+i,2 if i<3 else 1,0,i==0,100)
 call("CZUI_ScoreEnd")
 assert call("CZUI_Dirty")==1
 draw()

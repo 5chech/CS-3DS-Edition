@@ -1,0 +1,218 @@
+; Basic passthrough shader, and skinned models with their light.
+
+; Uniforms
+.fvec projection[4]
+
+; Skinned models. Everything below is in view space and sent in this order.
+.fvec skinproj[4]
+.fvec skinlight        ; direction of the light, 1 / lambert
+.fvec skinterm         ; (lambert - 1) / lambert, ambient + 1, scale of the normals, 0
+.fvec skincolor        ; colour of the light, alpha
+.fvec movepoint[3]     ; muzzle flashes and explosions: place, 1 / radius squared
+.fvec movecolor[3]     ; in w: far, near and nothing, see the constants
+.fvec bones[78]        ; three rows per bone
+
+.bool skinned
+.bool moving[3]
+.bool watery            ; with skinned: water, which keeps its values in the first bones
+
+; Constants. The third moves the picture for one eye of the 3D screen: across the screen by
+; third * (far * w + near). Command lists of picaGL set it, see cz_present.inc.
+.constf myconst(0.0, 1.0, 0.0, 0.00392156862)
+.alias  ones  myconst.yyyy ; Vector full of ones
+.alias  rgba8_to_float myconst.wwww
+
+; Outputs
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+.out outtc1 texcoord1
+
+; Inputs (defined as aliases for convenience)
+.alias inpos  v0
+.alias inclr  v1
+.alias intex  v2
+.alias intex2 v3
+.alias innormal v1
+.alias inbones  v3
+
+.proc main
+	; Force the w component of inpos to be 1.0
+	mov r0.xyz, inpos
+	mov r0.w,   ones
+
+	ifu skinned
+		ifu watery
+			call water
+			nop
+		.else
+			call skin
+			nop
+		.end
+		nop
+	.else
+		call plain
+		nop
+	.end
+	nop
+	end
+.end
+
+.proc plain
+	; outpos = projectionMatrix * inpos
+	dp4 r1.x, projection[1], r0
+	dp4 r1.w, projection[3], r0
+	dp4 outpos.x, projection[0], r0
+	dp4 outpos.z, projection[2], r0
+	mul r1.y, movecolor[0].wwww, r1.wwww
+	add r1.y, movecolor[1].wwww, r1.yyyy
+	mad outpos.y, r1.yyyy, myconst.zzzz, r1.xxxx
+	mov outpos.w, r1.wwww
+
+	mov outtc0, intex
+	mov outtc1, intex2
+
+	cmp inclr.w, gt, gt, r0.w
+
+	ifc cmp.x
+		mul outclr, rgba8_to_float, inclr
+	.else
+		mov outclr, inclr
+	.end
+	nop
+.end
+
+; The same light as CZStudio_DrawPackedLit in the engine.
+.proc skin
+	; Never two mova in a row: that freezes the console.
+	mova a0.xy, inbones.xy
+	mov outtc0, intex
+	mov outtc1, myconst.yyyy
+
+	dp4 r1.x, bones[a0.x+0], r0
+	dp4 r1.y, bones[a0.x+1], r0
+	dp4 r1.z, bones[a0.x+2], r0
+	mov r1.w, ones
+
+	dp4 r2.x, skinproj[1], r1
+	dp4 r2.w, skinproj[3], r1
+	dp4 outpos.x, skinproj[0], r1
+	dp4 outpos.z, skinproj[2], r1
+	mul r2.y, movecolor[0].wwww, r2.wwww
+	add r2.y, movecolor[1].wwww, r2.yyyy
+	mad outpos.y, r2.yyyy, myconst.zzzz, r2.xxxx
+	mov outpos.w, r2.wwww
+
+	dp3 r2.x, bones[a0.y+0], innormal
+	dp3 r2.y, bones[a0.y+1], innormal
+	dp3 r2.z, bones[a0.y+2], innormal
+	mul r2.xyz, skinterm.zzz, r2.xyz
+
+	mov r4, skinterm       ; r4.w stays 0
+	dp3 r3.x, skinlight.xyz, r2.xyz
+	min r3.x, ones, r3.x
+	mad r3.x, r3.x, skinlight.w, r4.x
+	max r3.x, r4.wwww, r3.x
+	add r3.x, r4.y, -r3.x
+	max r3.x, r4.wwww, r3.x
+	mul r5.xyz, skincolor.xyz, r3.xxx
+
+	; Where the bone of the normal is
+	mov r6.x, bones[a0.y+0].w
+	mov r6.y, bones[a0.y+1].w
+	mov r6.z, bones[a0.y+2].w
+
+	ifu moving[0]
+		add r7.xyz, -movepoint[0].xyz, r6.xyz
+		dp3 r8.x, r7.xyz, r7.xyz
+		rsq r8.y, r8.x
+		mul r8.x, movepoint[0].w, r8.x
+		add r8.x, ones, -r8.x
+		max r8.x, r4.wwww, r8.x
+		mul r8.x, r8.y, r8.x
+		dp3 r8.z, r7.xyz, r2.xyz
+		mul r8.x, -r8.z, r8.x
+		max r8.x, r4.wwww, r8.x
+		mad r5.xyz, r8.xxx, movecolor[0].xyz, r5.xyz
+	.end
+	ifu moving[1]
+		add r7.xyz, -movepoint[1].xyz, r6.xyz
+		dp3 r8.x, r7.xyz, r7.xyz
+		rsq r8.y, r8.x
+		mul r8.x, movepoint[1].w, r8.x
+		add r8.x, ones, -r8.x
+		max r8.x, r4.wwww, r8.x
+		mul r8.x, r8.y, r8.x
+		dp3 r8.z, r7.xyz, r2.xyz
+		mul r8.x, -r8.z, r8.x
+		max r8.x, r4.wwww, r8.x
+		mad r5.xyz, r8.xxx, movecolor[1].xyz, r5.xyz
+	.end
+	ifu moving[2]
+		add r7.xyz, -movepoint[2].xyz, r6.xyz
+		dp3 r8.x, r7.xyz, r7.xyz
+		rsq r8.y, r8.x
+		mul r8.x, movepoint[2].w, r8.x
+		add r8.x, ones, -r8.x
+		max r8.x, r4.wwww, r8.x
+		mul r8.x, r8.y, r8.x
+		dp3 r8.z, r7.xyz, r2.xyz
+		mul r8.x, -r8.z, r8.x
+		max r8.x, r4.wwww, r8.x
+		mad r5.xyz, r8.xxx, movecolor[2].xyz, r5.xyz
+	.end
+
+	; No channel above full brightness, the balance kept
+	max r8.x, r5.x, r5.y
+	max r8.x, r5.z, r8.x
+	max r8.x, ones, r8.x
+	rcp r8.x, r8.x
+	mul outclr.xyz, r5.xyz, r8.xxx
+	mov outclr.w, skincolor.w
+.end
+
+; The ripple of EmitWaterPolys in the engine. inbones is where the point is in each of its
+; four waves, in steps of 1/256: height, height, across the picture, down the picture.
+;   bones[0]  the clock of each wave, half a turn on
+;   bones[1]  1/256, 8, 16, 0.225
+;   bones[2]  what each wave and nothing at all add to the height, 1/8
+;   bones[3]  0.5
+.proc water
+	mul r3, bones[1].xxxx, inbones
+	add r3, bones[0], r3
+	flr r4, r3
+	add r3, r3, -r4
+	add r3, -bones[3].xxxx, r3
+
+	; Four sines at once, to a thousandth: a parabola, then its square mixed in
+	max r4, r3, -r3
+	mul r4, r3, r4
+	mul r5, bones[1].yyyy, r3
+	mul r4, bones[1].zzzz, r4
+	add r5, r5, -r4
+	max r4, r5, -r5
+	mul r4, r5, r4
+	add r4, r4, -r5
+	mul r4, bones[1].wwww, r4
+	add r5, r5, r4
+
+	mov r6.xy, r5.xyyy
+	mov r6.z, ones
+	dp3 r7.x, bones[2].xyz, r6.xyz
+	add r0.z, r0.zzzz, r7.xxxx
+
+	mul r5, bones[2].wwww, r5
+	add r6.xy, intex.xyyy, r5.zwww
+	mov outtc0, r6
+	mov outtc1, myconst.yyyy
+
+	dp4 r1.x, projection[1], r0
+	dp4 r1.w, projection[3], r0
+	dp4 outpos.x, projection[0], r0
+	dp4 outpos.z, projection[2], r0
+	mul r1.y, movecolor[0].wwww, r1.wwww
+	add r1.y, movecolor[1].wwww, r1.yyyy
+	mad outpos.y, r1.yyyy, myconst.zzzz, r1.xxxx
+	mov outpos.w, r1.wwww
+	mov outclr, inclr
+.end

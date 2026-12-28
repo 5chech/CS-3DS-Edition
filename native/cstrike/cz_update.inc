@@ -3,6 +3,7 @@
 static int updateState, updateExpanded, updateManual, updateAutoDone, updateFocus, updateReturn, updateShowQR;
 static unsigned updateRevision;
 static u64 updateMenuSince, updateToastStart, updateToastUntil;
+static int updateOwed; // an update was announced and a match cut the notice short
 static u64 updateExpandStart, updateTextStart;
 static int updateTimerAtExpand, updateFromChecking;
 static int updateToastState, updateToastClosing, updateClosingSweep, updateClosingUnfold;
@@ -13,7 +14,7 @@ enum {
     TOAST_NOTICE_MS=7000, TOAST_AVAILABLE_MS=9000, TOAST_CURRENT_MS=3000, TOAST_UNIT=256,
     TOAST_FIELD_BITS=9, TOAST_FIELD_MASK=(1<<TOAST_FIELD_BITS)-1, TOAST_TIMER_STEPS=31
 };
-static char updateError[64], updateLatest[32];
+static char updateError[96], updateLatest[32];
 static uint8_t updateQR[qrcodegen_BUFFER_LEN_FOR_VERSION(5)];
 
 static void UpdateChanged(void)
@@ -115,11 +116,27 @@ static u64 UpdateToastMotion(void)
         sweep=ToastEase(remaining);
         opacity=ToastExitOpacity(remaining);
     }
+    const int still=!CZCS_Animations();
+    if (still) { // there or not there
+        if (updateToastClosing || remaining<TOAST_UNIT) return 0;
+        sweep=opacity=TOAST_UNIT;
+        unfold=updateExpanded ? TOAST_UNIT : 0;
+    }
     if (!sweep || !opacity) return 0;
-    unsigned timer=updateExpanded ? UpdateRefill(now) : UpdateCountdown(now);
-    int result=updateFromChecking ? ToastProgress(now-updateTextStart,TOAST_RESULT_MS) : TOAST_UNIT;
+    unsigned timer=!updateExpanded ? UpdateCountdown(now) : still ? TOAST_TIMER_STEPS : UpdateRefill(now);
+    int result=updateFromChecking && !still ? ToastProgress(now-updateTextStart,TOAST_RESULT_MS) : TOAST_UNIT;
     return (u64)result<<32 | (u64)timer<<(3*TOAST_FIELD_BITS)
         | (u64)opacity<<(2*TOAST_FIELD_BITS) | (u64)unfold<<TOAST_FIELD_BITS | (unsigned)sweep;
+}
+
+/* 1 while the notice is arriving, leaving or changing, rather than standing with its bar. */
+static int UpdateToastSliding(void)
+{
+    const u64 now=osGetTime();
+    if (!CZCS_Animations()) return 0;
+    return updateToastClosing || now-updateToastStart<=TOAST_ENTER_MS || now-updateTextStart<=TOAST_RESULT_MS
+        || (updateToastUntil && now+TOAST_EXIT_MS>=updateToastUntil)
+        || (updateExpanded && now-updateExpandStart<=TOAST_EXPAND_MS);
 }
 
 static void UpdateFailure(const char *message)
@@ -131,7 +148,11 @@ static void UpdateFailure(const char *message)
 
 static void UpdateCancel(int matchStarted)
 {
-    if (matchStarted) updateAutoDone=1;
+    // A match must not cost the player the news: what it cuts short comes back with the menu.
+    if (matchStarted) {
+        if (updateRequest.thread && !UpdateAborted(NULL,0,0,0,0)) updateAutoDone=0;
+        else if (updateState==UP_AVAILABLE && updateToastState && !updateToastClosing) updateOwed=1;
+    } else updateOwed=0;
     updateMenuSince=0;
     if (updateRequest.thread) __atomic_store_n(&updateRequest.canceled,1,__ATOMIC_RELAXED);
     if (updateState!=UP_IDLE || updateToastState) {
@@ -155,6 +176,7 @@ static void UpdateStart(int manual)
     }
     if (loading[0] || UpdateCheckBusy()) return;
     updateAutoDone=1;
+    updateOwed=0;
     updateManual=manual;
     updateExpanded=0;
     if (!NET_CZEnsureSockets()) {
@@ -179,7 +201,8 @@ static void UpdateStart(int manual)
 static void UpdateConnectionError(int code,long status)
 {
     char detail[64];
-    if (code==UP_WIFI) UpdateFailure("Please connect the 3DS to Wi-Fi.");
+    if (code==UP_WIFI || code==UP_OFFLINE)
+        UpdateFailure("Could not connect to the network.\nCheck the 3DS Wi-Fi settings.");
     else if (status && status!=200) {
         snprintf(detail,sizeof(detail),"Update server returned HTTP %ld.",status);
         UpdateFailure(detail);
@@ -202,8 +225,10 @@ static void UpdateFinish(void)
     if (!updateRequest.thread || threadJoin(updateRequest.thread,0)!=0) return;
     threadFree(updateRequest.thread);
     updateRequest.thread=NULL;
-    NET_CZReleaseIdleSockets();
+    // The connection stays until a map loads: closing it here froze the notice. A canceled
+    // check ends with a match under way, where the loading screen has been and gone.
     if (UpdateAborted(NULL,0,0,0,0)) {
+        NET_CZReleaseIdleSockets();
         CZDiag_Log("phase=update_check_canceled");
         return;
     }
@@ -233,9 +258,31 @@ static void UpdateFinish(void)
     }
 }
 
+/* Reset everything ends with the game closing: a notice slides in, stays long enough to be read,
+ * and the game then quits. Nothing else is taken meanwhile. */
+static double closingAt;
+static int ClosingGame(void) { return closingAt!=0; }
+
+static void CloseGameAfter(double seconds)
+{
+    UpdateCancel(0);
+    updateAutoDone=1;
+    updateOwed=0;
+    ShowUpdateToast(UP_CLOSING,0);
+    closingAt=host.realtime+seconds;
+}
+
 static void UpdateFrame(int menuVisible)
 {
-    if (gameplay && (updateRequest.thread || !updateAutoDone || updateState==UP_AVAILABLE)) {
+    if (closingAt) {
+        if (closingAt>0 && host.realtime>=closingAt) {
+            closingAt=-1; // asked once; input stays shut until the game has gone
+            UiFinishNow();
+            Cbuf_AddText("quit\n");
+        }
+        return;
+    }
+    if (gameplay && (updateRequest.thread || updateState==UP_AVAILABLE)) {
         if (!updateRequest.thread || !UpdateAborted(NULL,0,0,0,0)) UpdateCancel(1);
     }
     UpdateFinish();
@@ -243,13 +290,19 @@ static void UpdateFrame(int menuVisible)
         updateToastState=0;
         UpdateChanged();
     }
+    if (updateOwed && menuVisible && page==PAGE_MAIN && !loading[0] && !gameplay) {
+        updateOwed=0;
+        updateState=UP_AVAILABLE;
+        ShowUpdateToast(UP_AVAILABLE,TOAST_AVAILABLE_MS);
+    }
     if (updateAutoDone || !CZCS_AutoUpdateCheck() || !menuVisible || page!=PAGE_MAIN || loading[0]) {
         updateMenuSince=0;
         return;
     }
     u64 now=osGetTime();
     if (!updateMenuSince) updateMenuSince=now;
-    else if (now-updateMenuSince>=3000) UpdateStart(0);
+    // As soon as the menu is there and still: long enough for a fade back to it to finish.
+    else if (now-updateMenuSince>=400) UpdateStart(0);
 }
 
 static const char *UpdateSettingsStatus(void)
@@ -277,22 +330,23 @@ static uint16_t MixToastColor(uint16_t back,uint16_t fore,unsigned amount)
 /* Measure and draw the same word-wrapped lines so no detail is truncated. */
 static int UpdateErrorLines(uint16_t *p,int width,uint16_t color,int *longest)
 {
-    const char *text=updateError;
+    const char *text=CZLang_Text(updateError);
     int lines=0;
     while (*text) {
-        char line[sizeof(updateError)];
+        char line[256];
         int fit=0, breakAt=0;
-        while (text[fit] && text[fit]!='\n') {
+        while (text[fit] && text[fit]!='\n' && fit<(int)sizeof(line)-2) {
             line[fit]=text[fit];
             line[fit+1]=0;
-            if (TextWidth(line)>width) break;
+            if (CZText_Measure(line,0)>width) break;
             if (text[fit]==' ') breakAt=fit;
             ++fit;
         }
         if (text[fit] && text[fit]!=' ' && text[fit]!='\n' && breakAt) fit=breakAt;
+        while (fit && (text[fit]&0xc0)==0x80) --fit;
         line[fit]=0;
-        if (longest) *longest=ToastMax(*longest,TextWidth(line));
-        if (p) Label(p,24,36+lines*13,width,line,color);
+        if (longest) *longest=ToastMax(*longest,CZText_Measure(line,0));
+        if (p) CZText_Draw(p,24,36+lines*13,width,line,color,0);
         ++lines;
         text+=fit;
         while (*text==' ' || *text=='\n') ++text;
@@ -321,7 +375,14 @@ static void DrawUpdateToast(uint16_t *p,const uint16_t *background,u64 motion)
     int compactHeight=31+(action ? 11*ToastEase(result)/TOAST_UNIT : 0);
     int longest=0;
     int lines=updateExpanded ? UpdateErrorLines(NULL,DETAIL_WIDTH-20,0,&longest) : 0;
-    int width=COMPACT_WIDTH+(DETAIL_WIDTH-COMPACT_WIDTH)*unfold/TOAST_UNIT;
+    // Other languages need more room than English for the same headings.
+    int compact=COMPACT_WIDTH;
+    compact=ToastMax(compact,TextWidthIn(updateToastState==UP_CHECKING ? "Checking for updates..."
+        : updateToastState==UP_CURRENT ? "You are on the latest version"
+        : updateToastState==UP_CLOSING ? "Closing game"
+        : updateToastState==UP_AVAILABLE ? "Update available" : "Could not check for updates",DETAIL_WIDTH-40)+32);
+    compact=ToastMin(compact,DETAIL_WIDTH-20);
+    int width=compact+(DETAIL_WIDTH-compact)*unfold/TOAST_UNIT;
     int height=compactHeight+13*lines*unfold/TOAST_UNIT;
     int edge=width*sweep;
     int visible=(edge+TOAST_UNIT-1)/TOAST_UNIT;
@@ -346,15 +407,16 @@ static void DrawUpdateToast(uint16_t *p,const uint16_t *background,u64 motion)
 
     const char *heading=updateToastState==UP_CHECKING ? "Checking for updates..."
         : updateToastState==UP_CURRENT ? "You are on the latest version"
+        : updateToastState==UP_CLOSING ? "Closing game"
         : updateToastState==UP_AVAILABLE ? "Update available" : "Could not check for updates";
     int textWidth=visible-20;
     int changed=ToastEase(ToastMax(0,ToastMin(TOAST_UNIT,2*result-TOAST_UNIT/2)));
     if (result<TOAST_UNIT/2) {
         const char *checking="Checking for updates...";
-        if (textWidth>=TextWidth(checking))
+        if (textWidth>=TextWidthIn(checking,DETAIL_WIDTH-40))
             Label(p,24,23,textWidth,checking,MixToastColor(PANEL,PAPER,TOAST_UNIT-2*result));
     }
-    int headingWidth=TextWidth(heading);
+    int headingWidth=TextWidthIn(heading,DETAIL_WIDTH-40);
     if (textWidth>=headingWidth && changed) {
         int fadeWidth=ToastMax(1,ToastMin(12,width-20-headingWidth));
         int reveal=ToastEase(ToastMin(TOAST_UNIT,(textWidth-headingWidth)*TOAST_UNIT/fadeWidth));
@@ -362,7 +424,7 @@ static void DrawUpdateToast(uint16_t *p,const uint16_t *background,u64 motion)
     }
     if (action) {
         const char *hint=updateToastState==UP_AVAILABLE ? "Press X to open" : "Press X for details";
-        int hintWidth=TextWidth(hint);
+        int hintWidth=TextWidthIn(hint,DETAIL_WIDTH-40);
         int hintAlpha=TOAST_UNIT-ToastMin(TOAST_UNIT,3*unfold);
         int room=ToastEase(ToastMax(0,ToastMin(TOAST_UNIT,(textWidth-hintWidth)*TOAST_UNIT/12)));
         hintAlpha=hintAlpha*room/TOAST_UNIT*changed/TOAST_UNIT;
@@ -373,7 +435,7 @@ static void DrawUpdateToast(uint16_t *p,const uint16_t *background,u64 motion)
         const char *closeHint="Press X to close";
         int detailRows=38+lines*13+8-TOP;
         int reveal=ToastEase(ToastMax(0,ToastMin(TOAST_UNIT,(height-detailRows)*TOAST_UNIT/8)));
-        if (updateExpanded && reveal && textWidth>=ToastMax(longest,TextWidth(closeHint))) {
+        if (updateExpanded && reveal && textWidth>=ToastMax(longest,TextWidthIn(closeHint,DETAIL_WIDTH-40))) {
             UpdateErrorLines(p,DETAIL_WIDTH-20,MixToastColor(PANEL,PAPER,reveal),NULL);
             Label(p,24,38+lines*13,textWidth,closeHint,MixToastColor(PANEL,DIM,reveal));
         }
@@ -465,7 +527,7 @@ static void DrawUpdatePage(uint16_t *p)
                         Rect(p,x+(col+4)*scale,y+(row+4)*scale,scale,scale,0);
         } else Label(p,12,114,296,"Visit GitHub Releases to update.",PAPER);
         const char *hint="Tap or press any button to close";
-        Label(p,(320-TextWidth(hint))/2,226,320,hint,DIM);
+        Label(p,(320-TextWidthIn(hint,316))/2,226,316,hint,DIM);
         return;
     }
     FrontHeader(p,"UPDATE AVAILABLE",246);
@@ -473,7 +535,7 @@ static void DrawUpdatePage(uint16_t *p)
     Label(p,22,54,132,"Installed",DIM);
     Label(p,22,75,132,"Available",AMBER);
     Label(p,164,54,134,CZ_RELEASE_VERSION,PAPER);
-    Label(p,164,75,134,updateLatest,PAPER);
+    FitVerbatim(p,164,75,134,updateLatest,PAPER);
     Label(p,12,117,296,"Get the new version from GitHub Releases.",PAPER);
     Label(p,12,140,296,"Scan the QR code with your phone.",DIM);
     for (int i=0;i<2;++i) {
@@ -481,7 +543,7 @@ static void DrawUpdatePage(uint16_t *p)
         const char *text=i ? "Back" : "Show QR code";
         uint16_t border=frontFocusVisible && updateFocus==i ? AMBER : BRASS;
         Frame(p,x,202,144,30,PANEL,border,border);
-        Label(p,x+(144-TextWidth(text))/2,213,132,text,PAPER);
+        Label(p,x+(144-TextWidthIn(text,132))/2,213,132,text,PAPER);
     }
 }
 

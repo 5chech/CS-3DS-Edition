@@ -25,7 +25,7 @@ for i in range(count):
 base=0x4000000
 cpu.mem_map(base,0x10000)
 stack,end=base+0xe000,base+0xf000
-regs=[UC_ARM_REG_R0,UC_ARM_REG_R1]
+regs=[UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2]
 events=[]
 down=up=held=0
 touch=(0,0)
@@ -42,19 +42,30 @@ hook("irrstCstickRead",lambda:cpu.mem_write(r(0),b"\0"*4))
 hook("hidKeysDown",lambda:down)
 hook("hidKeysUp",lambda:up)
 hook("hidKeysHeld",lambda:held)
-hook("Joy_AxisMotionEvent",lambda:0)
+axes={}
+def axis():
+    value=r(2)&0xffff
+    axes[r(1)]=value-0x10000 if value&0x8000 else value
+hook("Joy_AxisMotionEvent",axis)
 hook("CZUI_Present",lambda:0)  # Framebuffer behavior has its own ARM regression.
 hook("Key_Event",lambda:events.append((r(0),r(1))))
 hook("Key_GetBinding",lambda:0)
 hook("CZDiag_Log",lambda:0)
+if "CZPreload_Frame" in symbols: hook("CZPreload_Frame",lambda:0)  # Reads files while the menu is idle.
+hook("Sys_DoubleTime",lambda:0)
+hook("CZCS_AutoUpdateCheck",lambda:0)  # No network here; the notice has its own test.
+# The C library keeps its state per thread, which this bare CPU does not have.
+hook("__syscall_getreent",lambda:symbols["_impure_data"])
 import re
 out=subprocess.check_output([prefix+"gdb.exe","-nx","-batch",elf,"-ex","p/x (unsigned)&cls.key_dest"],text=True)
 dest=int(re.search(r"\$1 = (0x[0-9a-f]+)",out)[1],16)
 out=subprocess.check_output([prefix+"gdb.exe","-nx","-batch",elf,"-ex","p/x (unsigned)&cls.state"],text=True)
 state=int(re.search(r"\$1 = (0x[0-9a-f]+)",out)[1],16)
 cpu.mem_write(state,struct.pack("<I",4))
-scales=[]
-hook("CZCS_AdjustHUD",lambda:scales.append(r(0)))
+# Which console this is: the function that asks remembers its answer in one variable.
+console=next(a for n,a in symbols.items() if n=="has" or n.startswith("has."))
+def c_stick(on): cpu.mem_write(console,struct.pack("<i",int(on)))
+c_stick(True)
 def frame(new_down=0,new_up=0,mode=1,coords=(0,0)):
     global down,up,held,touch
     down,up,held,touch=new_down,new_up,new_down,coords
@@ -69,10 +80,6 @@ frame(1<<5,mode=2)
 frame(new_up=1<<5,mode=1)
 assert events==[(130,1),(130,0)]
 events.clear()
-frame(1<<4,mode=1)
-frame(new_up=1<<4,mode=2)
-assert events==[] and scales==[1] # +0.025 HUD scale; release is swallowed
-events.clear()
 frame(1<<1,mode=2)
 frame(new_up=1<<1,mode=2)
 frame(1<<0,mode=2)
@@ -84,11 +91,38 @@ for i,x in enumerate([40,155]):
     frame(new_up=1<<20,coords=(x,20))
     assert events==[],events
 # New shoulder mappings in gameplay.
-for mask,key in [(1<<9,133),(1<<14,240),(1<<15,239),(1<<0,241),(1<<1,98),(1<<10,32),(1<<11,114),(1<<8,241)]:
+for mask,key in [(1<<9,133),(1<<14,240),(1<<15,239),(1<<1,98),(1<<10,32),(1<<11,114),(1<<8,241)]:
     events.clear()
     frame(mask)
     frame(new_up=mask)
     assert events==[(key,1),(key,0)], (mask,events)
+# A plants while the bomb is out and otherwise holds Use (to defuse), and lets go
+# of fire once the bomb is planted or put away.
+def bomb(on): cpu.mem_write(symbols["bombOut"],struct.pack("<I",on))
+events.clear(); bomb(0); frame(1<<0); frame(new_up=1<<0)
+assert events==[(101,1),(101,0)],events
+events.clear(); frame(1<<0); frame(); assert events==[(101,1)],events
+frame(new_up=1<<0); assert events==[(101,1),(101,0)],events
+events.clear()
+bomb(1); frame(1<<0); frame(); assert events==[(241,1)],events
+frame(new_up=1<<0); assert events==[(241,1),(241,0)],events
+events.clear(); frame(1<<0); bomb(0); frame(); assert events==[(241,1),(241,0)],events
+frame(new_up=1<<0); assert events==[(241,1),(241,0)],events
+print("PASS: holding A plants the bomb or holds Use, and releases afterwards")
+# Without a C-Stick A, B, X and Y look, and the D-pad does what they did.
+c_stick(False)
+bomb(0)
+for button in (0,1,10,11):
+    events.clear(); axes.clear(); frame(1<<button); assert events==[],(button,events)
+    assert (axes[2]!=0)==(button in (0,11)) and (axes[3]!=0)==(button in (1,10)),(button,axes)
+    frame(new_up=1<<button); assert events==[] and axes[2]==0 and axes[3]==0,(button,events,axes)
+for mask,key in [(1<<6,32),(1<<5,114),(1<<7,98),(1<<4,101),(1<<2,239),(1<<9,133),(1<<8,241)]:
+    events.clear(); axes.clear(); frame(mask); frame(new_up=mask)
+    assert events==[(key,1),(key,0)] and not any(axes.values()),(mask,events,axes)
+c_stick(True)
+events.clear()
+print("PASS: without a C-Stick the face buttons look and the D-pad jumps, reloads, buys and uses")
+
 # Top gameplay controls are inactive in the engine menu.
 events.clear()
 frame(1<<20,mode=2,coords=(40,20))
@@ -110,6 +144,9 @@ frame(1<<20,mode=0,coords=(150,80))
 frame(new_up=1<<20,mode=0,coords=(150,80))
 assert gameplay_on() and not events
 print("PASS: Start is suppressed in a match, Select reaches the console, and active matches keep their dock")
+# That touch was on the quit dialog's "Return to main menu", which stays up until the match closes.
+assert int.from_bytes(cpu.mem_read(symbols["page"],4),"little")==3
+cpu.mem_write(symbols["page"],struct.pack("<I",0))
 
 # Exercise the contextual keyboard toggle through the actual input function.
 def keyboard_on(): return cpu.mem_read(symbols["keyboard_enabled"],1) != bytes(1)
@@ -130,18 +167,3 @@ tap(264,16,mode=2)
 assert not keyboard_on()
 cpu.mem_write(state,struct.pack("<I",4))
 print("PASS: keyboard open/hide through the in-match dock and front header")
-
-# Ordinary game buttons leave blanking latched; Buy is an intentional wake.
-hook("gspLcdInit",lambda:0);hook("gspLcdExit",lambda:0)
-hook("GSPLCD_PowerOffBacklight",lambda:0);hook("GSPLCD_PowerOnBacklight",lambda:0)
-frame(mode=1)
-call_blank=symbols["CZUI_PanelTouch"]
-cpu.reg_write(UC_ARM_REG_R0,250);cpu.reg_write(UC_ARM_REG_R1,220)
-cpu.reg_write(UC_ARM_REG_SP,stack);cpu.reg_write(UC_ARM_REG_LR,end)
-cpu.emu_start(call_blank,end,count=100000)
-assert int.from_bytes(cpu.mem_read(symbols["blanked"],4),"little")==1
-frame(1<<8);frame(new_up=1<<8)
-assert int.from_bytes(cpu.mem_read(symbols["blanked"],4),"little")==1
-frame(1<<1);frame(new_up=1<<1)
-assert int.from_bytes(cpu.mem_read(symbols["blanked"],4),"little")==0
-print("PASS: firing preserves bottom blanking, physical Buy wakes it")

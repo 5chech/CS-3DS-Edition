@@ -12,6 +12,9 @@ static const char wallpaperCredits[] =
     "https://www.steamgriddb.com/grid/282375\n"
     "https://cdn.wallpapersafari.com/24/82/a6AIBj.jpg\n"
     "https://www.deviantart.com/betelgeuselcm/art/CS-1.6-menu-background-style-CSGO-T-Phoenix-Cnt.-968469790";
+/* Reserved for the whole run. A late allocation can fail once a match has
+ * filled the heap, which left the engine's desktop menu on the top screen. */
+static uint16_t wallpaperStorage[WALL_W*240];
 static uint16_t *wallpaperPixels;
 static uint16_t (*wallThumbs)[THUMB_W*THUMB_H];
 static unsigned wallThumbMask;
@@ -38,6 +41,7 @@ static unsigned WallLE(const unsigned char *s, int bytes)
 static int ReadWallpaperStream(FILE *file, uint16_t *out, int width, int height, int pitch)
 {
     if (!file) return 0;
+    if (width < 1 || width > WALL_W || height < 1 || pitch < height) { fclose(file); return 0; }
     unsigned char header[54];
     unsigned char *row = NULL;
     int ok = 0;
@@ -53,24 +57,43 @@ static int ReadWallpaperStream(FILE *file, uint16_t *out, int width, int height,
     int h = abs(signedHeight);
     unsigned span = (w*3+3)&~3u;
     if (fseek(file, 0, SEEK_END) != 0 || ftell(file) < (long)(offset+span*h)) goto done;
-    row = malloc(span);
-    if (!row) goto done;
     int cropW = w, cropH = h;
     if ((int)w*height > h*width) cropW = h*width/height;
     else cropH = w*height/width;
     if (!cropW) cropW = 1;
     if (!cropH) cropH = 1;
-    int last = -1;
-    for (int y = 0; y < height; ++y) {
+    // Walk the file forwards even for bottom-up BMPs. Read a bounded
+    // group of rows at once to avoid an SD seek for each output row.
+    unsigned blockRows = (64u * 1024) / span;
+    // Sparse thumbnail samples should not pull in rows they will skip.
+    if ((unsigned)(cropH/height) >= blockRows) blockRows = 1;
+    row = malloc(blockRows * span);
+    if (!row) {
+        blockRows = 1;
+        row = malloc(span);
+    }
+    if (!row) goto done;
+    unsigned column[WALL_W];
+    for (int x = 0; x < width; ++x)
+        column[x] = 3 * ((w-cropW)/2 + x*cropW/width);
+    int start = -1, end = -1;
+    const int lastLine = signedHeight > 0 ? h-1-(h-cropH)/2
+                                        : (h-cropH)/2 + (height-1)*cropH/height;
+    for (int step = 0; step < height; ++step) {
+        int y = signedHeight > 0 ? height-1-step : step;
         int line = (h-cropH)/2 + y*cropH/height;
         if (signedHeight > 0) line = h-1-line;
-        if (line != last) {
+        if (line >= end) {
+            start = line;
+            unsigned count = lastLine-line+1;
+            if (count > blockRows) count = blockRows;
             if (fseek(file, offset+span*line, SEEK_SET) != 0 ||
-                fread(row, 1, span, file) != span) goto done;
-            last = line;
+                fread(row, span, count, file) != count) goto done;
+            end = start+count;
         }
+        const unsigned char *pixels = row + span*(line-start);
         for (int x = 0; x < width; ++x) {
-            const unsigned char *bgr = row+3*((w-cropW)/2+x*cropW/width);
+            const unsigned char *bgr = pixels+column[x];
             out[x*pitch+pitch-1-y] = RGB8_to_565(bgr[2],bgr[1],bgr[0]);
         }
     }
@@ -88,7 +111,6 @@ static int ReadWallpaper(const char *path, uint16_t *out, int width, int height,
 
 static void FreeWallpaper(void)
 {
-    free(wallpaperPixels);
     free(wallThumbs);
     wallpaperPixels = NULL;
     wallThumbs = NULL;
@@ -123,10 +145,9 @@ static int WallpaperPath(char *path, size_t size, int id)
 static void LoadTopWallpaper(int index)
 {
     char path[WALL_PATH];
-    if (!wallpaperPixels) wallpaperPixels = malloc(WALL_W*240*sizeof(uint16_t));
+    wallpaperPixels = wallpaperStorage;
     wallImage = index;
-    if (!wallpaperPixels) return;
-    memset(wallpaperPixels,0,WALL_W*240*sizeof(uint16_t));
+    memset(wallpaperPixels,0,sizeof(wallpaperStorage));
     if (WallpaperPath(path,sizeof(path),index) && ReadWallpaper(path,wallpaperPixels,WALL_W,WALL_H,240)) return;
     PresetPath(path,sizeof(path),WALL_DEFAULT);
     if (ReadWallpaper(path,wallpaperPixels,WALL_W,WALL_H,240)) return;
@@ -134,18 +155,76 @@ static void LoadTopWallpaper(int index)
     LargeLabel(wallpaperPixels,125,102,"COUNTER STRIKE",PAPER);
 }
 
+int CZUI_HasTopWallpaper(void)
+{
+    return wallTopEnabled && !gameplay;
+}
+
 void CZUI_TopMenu(int active)
 {
+    // Start was pressed: the old menu underneath must not come through before the load.
+    if (!active && wallpaperPixels && loading[0] && UiWaitingToLoad()) return;
     wallTopEnabled = active;
     if (!active) wallTopPage = -1;
 }
 
-static void WallHint(uint16_t *p, int x, int width, const char *key, const char *label)
+/* The buttons named on the black bar, as white shapes with black letters. */
+enum { HINT_DPAD, HINT_A, HINT_B, HINT_X, HINT_LR, HINT_KINDS };
+typedef struct { int icon; const char *label; } WallHintItem;
+
+#include "cz_hint_keys.h"
+
+// A button's picture onto the black bar.
+static void HintKeyWide(uint16_t *p, int x, int y, int width, int height, const char *rows)
 {
-    uint16_t gray = RGB8_to_565(177,177,177);
-    Frame(p,x,WALL_H+4,width,14,RGB8_to_565(26,26,26),gray,gray);
-    Label(p,x+4,WALL_H+7,width-6,key,gray);
-    Label(p,x+width+7,WALL_H+7,90,label,gray);
+    for (int row=0;row<height;++row)
+        for (int col=0;col<width;++col) {
+            const char digit=rows[row*(width+1)+col];
+            const int white=(digit<='9' ? digit-'0' : digit-'a'+10)*235/15;
+            if (white) Rect(p,x+col,y+row,1,1,RGB8_to_565(white,white,white));
+        }
+}
+
+static void HintKey(uint16_t *p, int x, int y, int size, const char *rows) { HintKeyWide(p,x,y,size,size,rows); }
+
+static int HintIconWidth(int icon) { return icon==HINT_LR ? 24 : 13; }
+
+static void HintIcon(uint16_t *p, int x, int icon)
+{
+    const int top=WALL_H+5;
+    const uint16_t white = RGB8_to_565(235,235,235);
+    if (icon==HINT_DPAD) {
+        Rect(p,x+4,top,5,13,white);
+        Rect(p,x,top+4,13,5,white);
+    } else if (icon==HINT_LR) {
+        HintKey(p,x,top+1,11,hintKeyL[0]);
+        HintKey(p,x+13,top+1,11,hintKeyR[0]);
+    } else HintKey(p,x,top,13,icon==HINT_A ? hintKeyA[0] : icon==HINT_B ? hintKeyB[0] : hintKeyX[0]);
+}
+
+/* The hints side by side. Where the words do not all fit, the longest give up width first. */
+static void WallHints(uint16_t *p, const WallHintItem *items, int count)
+{
+    const uint16_t gray = RGB8_to_565(190,190,190);
+    int words[HINT_KINDS], longest=0, room=WALL_W-12-(count-1)*11;
+    for (int i=0;i<count;++i) {
+        words[i]=TextWidth(items[i].label)-1;
+        if (words[i]>longest) longest=words[i];
+        room-=HintIconWidth(items[i].icon)+4;
+    }
+    for (;longest>16;--longest) {
+        int wanted=0;
+        for (int i=0;i<count;++i) wanted+=words[i]<longest ? words[i] : longest;
+        if (wanted<=room) break;
+    }
+    int x=6;
+    for (int i=0;i<count;++i) {
+        const int width=words[i]<longest ? words[i] : longest;
+        HintIcon(p,x,items[i].icon);
+        x+=HintIconWidth(items[i].icon)+4;
+        FitLabel(p,x,WALL_H+8,width,items[i].label,gray);
+        x+=width+11;
+    }
 }
 
 static int WallpaperShoulderPageCount(void);
@@ -163,7 +242,7 @@ void CZUI_Quitting(void)
         if (wallTopEnabled && wallpaperPixels) memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
         else Rect(p,0,0,WALL_W,240,INK);
         Rect(p,0,WALL_H,WALL_W,240-WALL_H,INK);
-        sweep=ToastEase(ToastProgress(osGetTime()-start,180));
+        sweep=CZCS_Animations() ? ToastEase(ToastProgress(osGetTime()-start,180)) : TOAST_UNIT;
         const int edge=width*sweep;
         const int visible=(edge+TOAST_UNIT-1)/TOAST_UNIT;
         if (visible) {
@@ -177,7 +256,7 @@ void CZUI_Quitting(void)
             }
             const char *label="Quitting game. Please wait.";
             const int room=visible-20;
-            const int reveal=ToastEase(ToastMax(0,ToastMin(TOAST_UNIT,(room-TextWidth(label))*TOAST_UNIT/24)));
+            const int reveal=ToastEase(ToastMax(0,ToastMin(TOAST_UNIT,(room-TextWidthIn(label,WALL_W-60))*TOAST_UNIT/24)));
             if (reveal) Label(p,left+13,top+13,room,label,MixToastColor(PANEL,PAPER,reveal));
         }
         GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
@@ -186,12 +265,16 @@ void CZUI_Quitting(void)
     } while (sweep<TOAST_UNIT);
 }
 
+/* 1 means the top screen is dealt with, 0 leaves it to the engine. */
 int CZUI_TopFrame(void)
 {
+    if (!ClosingGame()) CZLang_Set(CZCS_Language());
+    // Start was pressed and the loading picture is up: the old menu underneath stays unseen.
+    if (startShown && UiWaitingToLoad()) return 1;
     if (loading[0]) {
-        if (!wallTopEnabled || !wallpaperPixels) return 0;
-        if (gspIsPresentPending(GFX_TOP)) gspWaitForEvent(GSPGPU_EVENT_VBlank0,false);
-        if (gspIsPresentPending(GFX_TOP)) return 0;
+        if (!wallTopEnabled || !wallpaperPixels) return UiWaitingToLoad();
+        // One wait is not always enough, and giving up let the engine's menu through.
+        while (gspIsPresentPending(GFX_TOP)) gspWaitForVBlank();
         uint16_t *p=(uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
         if (!p) return 0;
         memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
@@ -200,6 +283,7 @@ int CZUI_TopFrame(void)
         GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
         gfxScreenSwapBuffers(GFX_TOP,false);
         wallTopPage=-1;
+        startShown=UiWaitingToLoad();
         return 1;
     }
     if (!wallTopEnabled || gameplay) { wallTopPage = -1; return 0; }
@@ -208,7 +292,10 @@ int CZUI_TopFrame(void)
     static u64 drawnUpdateMotion;
     u64 updateMotion=wallKeyboard ? 0 : UpdateToastMotion();
     int tabHint=!wallKeyboard && ((page==PAGE_MAPS && FrontMapPageCount()>1) ||
-        SettingsTabIndex()>=0 || (page==PAGE_WALLPAPER && WallpaperShoulderPageCount()>1));
+        SettingsTabIndex()>=0 || page==PAGE_LANGUAGE || (page==PAGE_WELCOME && !welcomeStep) ||
+        (page==PAGE_WALLPAPER && WallpaperShoulderPageCount()>1));
+    static unsigned drawnWelcome;
+    const unsigned welcomeStamp=WelcomeTopStamp();
     static int drawnTabHint;
     static unsigned drawnNameRevision;
     static int nameToastY=12;
@@ -219,7 +306,7 @@ int CZUI_TopFrame(void)
         nameToastUntil=now+4.0;
     }
     const int nameToast=!wallKeyboard && nameToastUntil>now;
-    const double fadeElapsed=now-namePreviewChanged;
+    const double fadeElapsed=CZCS_Animations() ? now-namePreviewChanged : 1.0;
     const int previewOpen=NameEditorOpen();
     const int previewAlpha=previewOpen
         ? ToastEase((int)(TOAST_UNIT*bound(0.0,fadeElapsed/0.16,1.0)))
@@ -229,30 +316,47 @@ int CZUI_TopFrame(void)
     static int drewNameToast;
     if (wallImage==index && wallTopPage==page && drawnNameRevision==nameRevision && drawnPreviewAlpha==previewAlpha &&
         !nameToast && !drewNameToast && drawnTabHint==tabHint && drawnUpdate==updateRevision &&
-        drawnUpdateMotion==updateMotion) return 1;
+        drawnUpdateMotion==updateMotion && drawnWelcome==welcomeStamp) return 1;
     if (wallImage != index) LoadTopWallpaper(index);
     if (!wallpaperPixels) return 0;
     /* A pending top flip still owns the back buffer. Retry next frame. */
     if (gspIsPresentPending(GFX_TOP)) return 1;
     uint16_t *p = (uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
     if (!p) return 0;
-    memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
-    Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
+    // Part of the tour shows a picture of a game in place of the menu, with no black bar.
+    const uint16_t *backdrop=WelcomeBackdrop();
+    const uint16_t *background=backdrop ? backdrop : wallpaperPixels;
+    memcpy(p,background,WALL_W*240*sizeof(*p));
+    if (!backdrop) Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
     const char *updateAction=UpdateToastAction(updateMotion);
-    if (wallKeyboard) {
+    if (backdrop) {
+    } else if (wallKeyboard) {
         Label(p,14,WALL_H+7,350,"Touch keys to type",RGB8_to_565(177,177,177));
-    } else if (page != PAGE_WALL_CREDITS) {
-        WallHint(p,7,35,"DPAD","Move");
-        WallHint(p,83,15,"A","Select");
+        // The keyboard over a match or menu closes with B; the name editor has its own buttons.
+        if (!(nameEditing && page==PAGE_PLAYER_NAME)) {
+            const WallHintItem hide={HINT_B,"Hide keys"};
+            const int width=HintIconWidth(HINT_B)+4+TextWidth(hide.label)-1;
+            HintIcon(p,WALL_W-8-width,HINT_B);
+            Label(p,WALL_W-8-width+HintIconWidth(HINT_B)+4,WALL_H+8,TextWidth(hide.label),hide.label,RGB8_to_565(190,190,190));
+        }
+    } else {
+        WallHintItem hints[HINT_KINDS];
+        int count=0;
+        if (page != PAGE_WALL_CREDITS) {
+            if (!(page==PAGE_WELCOME && WelcomeTouring())) hints[count++]=(WallHintItem){HINT_DPAD,"Move"};
+            hints[count++]=(WallHintItem){HINT_A,"Select"};
+        }
+        if (page != PAGE_MAIN && (page != PAGE_WELCOME || welcomePackOnly || WelcomeCanGoBack())) hints[count++]=(WallHintItem){HINT_B,"Back"};
+        if (tabHint) hints[count++]=(WallHintItem){HINT_LR,"Tabs"};
+        if (updateAction) hints[count++]=(WallHintItem){HINT_X,updateAction};
+        WallHints(p,hints,count);
     }
-    if (page != PAGE_MAIN && !wallKeyboard) WallHint(p,150,15,"B","Back");
-    if (tabHint) WallHint(p,207,29,"L/R","Tabs");
-    if (updateAction) WallHint(p,tabHint ? 282 : 207,15,"X",updateAction);
     drawnTabHint=tabHint;
     if (previewAlpha) {
         Frame(p,18,142,364,55,PANEL,BRASS,BRASS);
         Label(p,31,152,326,"PLAYER NAME",AMBER);
-        FitLabel(p,31,177,326,nameDraft[0] ? nameDraft : "Type your name",PAPER);
+        if (nameDraft[0]) FitVerbatim(p,31,177,326,nameDraft,PAPER);
+        else FitLabel(p,31,177,326,"Type your name",PAPER);
         if (previewAlpha<TOAST_UNIT) {
             for (int x=18;x<382;++x) for (int y=142;y<197;++y) {
                 int pixel=x*240+239-y;
@@ -261,7 +365,9 @@ int CZUI_TopFrame(void)
         }
     }
     drawnPreviewAlpha=previewAlpha;
-    DrawUpdateToast(p,wallpaperPixels,updateMotion);
+    DrawUpdateToast(p,background,updateMotion);
+    if (WelcomeTouring() && page==PAGE_WELCOME) WelcomeTopBox(p,background);
+    drawnWelcome=welcomeStamp;
     if (nameToast) {
         int target=12;
         if (updateMotion) {
@@ -270,6 +376,7 @@ int CZUI_TopFrame(void)
             target=60+13*lines;
         }
         if (!drewNameToast || target>nameToastY) nameToastY=target;
+        else if (!CZCS_Animations()) nameToastY=target;
         else if (target<nameToastY) {
             int step=(int)((now-nameToastTime)*430.0);
             if (step>0) nameToastY=ToastMax(target,nameToastY-step);
@@ -277,14 +384,19 @@ int CZUI_TopFrame(void)
         double remain=nameToastUntil-now;
         double progress=bound(0.0,(4.0-remain)/0.23,1.0);
         double finish=bound(0.0,remain/0.18,1.0);
-        int width=(int)(206*progress*(2.0-progress)*finish);
+        int full=ToastMax(206,ToastMax(TextWidth("Name set"),TextWidth("Change it under Settings"))+28);
+        if (full>316) full=316;
+        int width=CZCS_Animations() ? (int)(full*progress*(2.0-progress)*finish) : full;
         if (width>3) {
             Frame(p,12,nameToastY,width,34,PANEL,BRASS,BRASS);
             int fill=(int)(30*remain/4.0);
             Rect(p,14,nameToastY+32-fill,3,fill,AMBER);
-            if (width>170) {
-                Label(p,24,nameToastY+8,width-16,"Name set",PAPER);
-                Label(p,24,nameToastY+20,width-16,"Change it under Settings",DIM);
+            // Words appear once the notice has room for them, so they are never resized as it moves.
+            if (width>=full*5/6) {
+                if (TextWidthIn("Name set",full-28)<=width-14)
+                    Label(p,24,nameToastY+8,full-28,"Name set",PAPER);
+                if (TextWidthIn("Change it under Settings",full-28)<=width-14)
+                    Label(p,24,nameToastY+20,full-28,"Change it under Settings",DIM);
             }
         }
     }
@@ -440,16 +552,18 @@ static int WallpaperCards(FrontCard *cards)
 
 static void WrappedWallpaperText(uint16_t *p, int x, int y, int width, const char *text, uint16_t color)
 {
+    text=CZLang_Text(text);
     while (*text && y < 227) {
-        char line[100];
+        char line[200];
         int n=0;
         while (text[n] && text[n]!='\n' && n<(int)sizeof(line)-1) {
             line[n]=text[n]; line[n+1]=0;
-            if (TextWidth(line)>width) break;
+            if (CZText_Measure(line,0)>width) break;
             ++n;
         }
+        while (n && (text[n]&0xc0)==0x80) --n;
         line[n]=0;
-        Label(p,x,y,width,line,color);
+        CZText_Draw(p,x,y,width,line,color,0);
         text+=n;
         if (*text=='\n') ++text;
         y+=13;
@@ -470,7 +584,7 @@ static void DrawWallpaperPage(uint16_t *p)
     }
     if (heading) FrontHeader(p,heading,246);
     if (page==PAGE_WALL_FILES) {
-        FitLabel(p,12,35,296,wallFolder+sizeof(WALL_ROOT)-2,DIM);
+        FitVerbatim(p,12,35,296,wallFolder+sizeof(WALL_ROOT)-2,DIM);
         if (!wallFileCount && !wallError[0]) Label(p,12,70,296,"No folders or BMP images",DIM);
         if (wallError[0]) FitLabel(p,12,195,296,wallError,DIM);
     } else if (page==PAGE_WALL_HELP) {
@@ -520,7 +634,8 @@ static void DrawWallpaperPage(uint16_t *p)
             continue;
         }
         if (c->action==WALL_BROWSE) {
-            int left=c->x+(c->w-TextWidth(c->label))/2;
+            int left=c->x+(c->w-TextWidthIn(c->label,c->w-6))/2;
+            if (left<c->x+3) left=c->x+3;
             Label(p,left,c->y+(c->h-8)/2,c->x+c->w-left,c->label,focused ? PAPER : DIM);
             continue;
         }
@@ -529,7 +644,8 @@ static void DrawWallpaperPage(uint16_t *p)
         if (c->action==WALL_TAB) { snprintf(number,sizeof(number),"%d",c->value+1); label=number; }
         int y=c->y+(c->h-8)/2;
         if (c->action==WALL_FILE && wallFiles[c->value].directory) Label(p,c->x+7,y,19,"DIR",GOLD);
-        int left=c->action==WALL_FILE ? 32 : (c->w-TextWidth(label))/2;
+        int left=c->action==WALL_FILE ? 32 : (c->w-TextWidthIn(label,c->w-6))/2;
+        if (left<3) left=3;
         uint16_t color=inactive ? DIM : focused || active || c->action==WALL_FILE ? PAPER : GOLD;
         FitLabel(p,c->x+left,y,c->w-left-3,label,color);
     }
@@ -685,31 +801,31 @@ static unsigned WallpaperKeys(unsigned down)
     if (keys & KEY_B) WallpaperBack();
     else if (keys & KEY_A) ActivateWallpaper(&cards[wallFocus]);
     else {
-        const FrontCard *c=&cards[wallFocus];
-        int best=wallFocus,score=10000;
-        int horizontal=(keys & (KEY_DLEFT|KEY_DRIGHT))!=0;
-        int sign=keys & (KEY_DLEFT|KEY_DUP) ? -1 : 1;
-        for (int i=0;i<count;++i) {
-            if (cards[i].action==WALL_DISABLED || cards[i].action==WALL_INACTIVE) continue;
-            int dx=(2*cards[i].x+cards[i].w)-(2*c->x+c->w);
-            int dy=(2*cards[i].y+cards[i].h)-(2*c->y+c->h);
-            int main=sign*(horizontal ? dx : dy);
-            int distance=main+3*abs(horizontal ? dy : dx);
-            if (main>0 && distance<score) { best=i; score=distance; }
-        }
-        wallFocus=best;
+        wallFocus=CardStep(cards,count,wallFocus,keys,WALL_DISABLED,WALL_INACTIVE);
     }
     return keys;
 }
 
 unsigned CZUI_OptionKeys(unsigned down)
 {
+    if (closingAt) return down & ~KEY_TOUCH;
     if (NameEditorOpen()) {
         if (down & KEY_B) NameKey(K_ESCAPE);
         return down & (KEY_A|KEY_B|KEY_X|KEY_Y|KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_L|KEY_R);
     }
+    if (page==PAGE_WELCOME) return WelcomeKeys(down);
     unsigned updateKeys=UpdateKeys(down);
     if (updateKeys) return updateKeys;
+    if (page==PAGE_REMATCH) {
+        const unsigned keys=down & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_A|KEY_B);
+        if (!keys) return 0;
+        // The first press only shows the choice: A is also a button of the match.
+        if (!frontFocusVisible) frontFocusVisible=1;
+        else if (keys & KEY_A) RematchChoose(rematchHost && !rematchFocus);
+        else if (keys & (KEY_DLEFT|KEY_DRIGHT)) rematchFocus=!rematchFocus;
+        dirty=1;
+        return keys;
+    }
     if ((down & KEY_A) && CZUI_AutoBuy()) return KEY_A;
     if (page==PAGE_EXIT_APP) return CZUI_FrontKeys(down);
     if (page==PAGE_QUIT) {

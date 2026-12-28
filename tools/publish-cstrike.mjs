@@ -37,7 +37,7 @@ const expectedIdentity='cs-0026-'+sourceDigest.digest('hex').slice(0,12)+'-'+dat
 if(lanMetadata.identity!==expectedIdentity || !binary.includes(Buffer.from(expectedIdentity)))throw Error('LAN executable/source/data fingerprint mismatch');
 if(!read('Xash3DS/engine/common/netchan.h').includes('MULTIPLAYER_BACKUP\t\t32'))throw Error('LAN history profile mismatch');
 if(read('regamelite/dlls/client.cpp').includes('#Only_1_Team_Change'))throw Error('Handheld team-change gate remains in prepared server');
-for (const marker of ['cs-0026', 'phase=client_entities_reserved', 'phase=client_entities_ready', 'dll_file_alloc_failed', 'phase=indexed_slot', 'phase=wad_mount', 'phase=cs_bindings', 'phase=touch_key', 'phase=cs_controls_ready', 'phase=cs_rules', 'phase=bottom_menu_select', 'phase=tga_decode', 'phase=shared_player_model', 'phase=overview_skipped', 'phase=hud_scale', 'phase=weapon_timing', 'phase=local_history', 'phase=overview_header_skipped', 'phase=active_weapon', 'cz_radar_size']) {
+for (const marker of ['cs-0026', 'phase=client_entities_reserved', 'phase=client_entities_ready', 'dll_file_alloc_failed', 'phase=indexed_slot', 'phase=wad_register', 'phase=wad_open', 'phase=cs_bindings', 'phase=touch_key', 'phase=cs_controls_ready', 'phase=cs_rules', 'phase=bottom_menu_select', 'phase=tga_decode', 'phase=shared_player_model', 'phase=overview_skipped', 'phase=weapon_timing', 'phase=local_history', 'phase=overview_header_skipped', 'phase=active_weapon', 'cz_radar_size']) {
     if (!binary.includes(Buffer.from(marker))) throw Error('Missing compiled CS marker: '+marker);
 }
 if(process.argv.includes('--audit-only'))process.exit(0);

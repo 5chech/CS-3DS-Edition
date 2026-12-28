@@ -10,3 +10,7 @@ bool CZLobby_ReserveSlot();
 bool CZLobby_BalanceBots();
 
 void CZLobby_Round();
+
+// Match rules (cz_rules): 0 endless, 1 thirty rounds with a side swap, 2 fifteen rounds.
+void CZMatch_RoundEnd(int winStatus);
+bool CZMatch_Holds();
