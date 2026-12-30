@@ -8,10 +8,10 @@ $root=(Resolve-Path -LiteralPath $PreparedDirectory).Path
 $build=(Resolve-Path build).Path
 if(!$root.StartsWith($build+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Use a disposable capture build'}
 $maps=Get-Content -LiteralPath (Join-Path $root 'capture-maps.txt')
-$exe=Join-Path $root 'Xash3DS/cz3ds.3dsx'
+$exe=Join-Path $root 'Xash3DS/cs3ds.3dsx'
 $emu=(Resolve-Path 'build/map-validation-2127.1/azahar-windows-msvc-2127.1').Path
 if(Get-Process azahar -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq (Join-Path $emu 'azahar.exe')}){throw 'Capture emulator is already in use'}
-$sd=Join-Path $emu 'user/sdmc/3ds/cz3ds'
+$sd=Join-Path $emu 'user/sdmc/3ds/cs3ds'
 $shots=Join-Path $sd 'shots'
 $out=Join-Path $root 'captured'
 $cfg=Join-Path $sd 'runtime/cstrike/userconfig.d/mapcheck.cfg'

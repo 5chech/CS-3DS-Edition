@@ -64,10 +64,10 @@ edit('Xash3DS/engine/client/cl_menu.c',[
 edit('Xash3DS/engine/client/gl_static.h',[
  ['glGetCompressedTexImage( GLenum target, GLint lod, const GLvoid* data )','glGetCompressedTexImage( GLenum target, GLint lod, GLvoid* data )']
 ]);
-for(const file of ['cz3ds_diag.c','cz3ds_diag.h'])fs.copyFileSync('native/baseline/'+file,path.join(root,'Xash3DS/engine/platform/ctr',file));
+for(const file of ['cs3ds_diag.c','cs3ds_diag.h'])fs.copyFileSync('native/baseline/'+file,path.join(root,'Xash3DS/engine/platform/ctr',file));
 fs.writeFileSync(path.join(root,'Xash3DS/engine/platform/ctr/cz_build_id.h'),'#define CZ_ENGINE_BUILD_ID "baseline-0002"\n');
 edit('Xash3DS/engine/common/host.c',[
- ['#include <GL/picaGL.h>','#include <GL/picaGL.h>\n#include "platform/ctr/cz3ds_diag.h"'],
+ ['#include <GL/picaGL.h>','#include <GL/picaGL.h>\n#include "platform/ctr/cs3ds_diag.h"'],
  ['u32 __ctru_linear_heap_size = 12 * 1024 * 1024;','u32 __ctru_linear_heap_size = 0; // use SDK automatic heap split on New 3DS'],
  ['\tosSetSpeedupEnable(true);','\tif (!CZDiag_Begin()) return 1;\n\tCZDiag_Log("phase=graphics_begin");\n\tosSetSpeedupEnable(true);'],
  ['\tgfxSwapBuffersGpu();','\tgfxSwapBuffersGpu();\n\tCZDiag_GraphicsReady();'],
@@ -86,25 +86,25 @@ edit('Xash3DS/engine/common/host.c',[
  ['"fps_max", "60"','"fps_max", "30"']
 ]);
 edit('Xash3DS/engine/common/system.c',[
- ['#include "platform/ctr/dll_ctr.h"','#include "platform/ctr/dll_ctr.h"\n#include "platform/ctr/cz3ds_diag.h"'],
+ ['#include "platform/ctr/dll_ctr.h"','#include "platform/ctr/dll_ctr.h"\n#include "platform/ctr/cs3ds_diag.h"'],
  ['\tSV_SysError( text );','\tCZDiag_Log("phase=fatal_error text=%s",text);\n\tSV_SysError( text );'],
  ['\tHost_Shutdown();','\tCZDiag_Log("phase=shutdown_begin");\n\tHost_Shutdown();\n\tCZDiag_End(error_on_exit || host.crashed);']
 ]);
 edit('Xash3DS/engine/common/sys_con.c',[
- ['#include "common.h"','#include "common.h"\n#include "platform/ctr/cz3ds_diag.h"'],
+ ['#include "common.h"','#include "common.h"\n#include "platform/ctr/cs3ds_diag.h"'],
  ['Q_strncpy( s_ld.log_path, "engine.log", sizeof( s_ld.log_path ));','Q_strncpy( s_ld.log_path, CZDiag_ConsolePath(), sizeof( s_ld.log_path ));']
 ]);
 edit('Xash3DS/engine/server/sv_init.c',[
- ['#include "common.h"','#include "common.h"\n#include "platform/ctr/cz3ds_diag.h"'],
+ ['#include "common.h"','#include "common.h"\n#include "platform/ctr/cs3ds_diag.h"'],
  ['\tint\ti, current_skill;','\tCZDiag_Log("phase=map_begin map=%s",mapname);\n\tint\ti, current_skill;']
 ]);
 edit('Xash3DS/engine/platform/ctr/snd_ctr.c',[
- ['#include "sound.h"','#include "sound.h"\n#include "cz3ds_diag.h"'],
+ ['#include "sound.h"','#include "sound.h"\n#include "cs3ds_diag.h"'],
  ['  \tif(ndspInit() != 0)\n    \treturn false;','\tResult result=ndspInit();\n\tCZDiag_Log("phase=audio_init result=0x%08lx",(unsigned long)(u32)result);\n\tif(R_FAILED(result)) return false;'],
  ['    audio_buffer = linearAlloc(BUFFER_SIZE);','    audio_buffer = linearAlloc(BUFFER_SIZE);\n    if (!audio_buffer) { CZDiag_Log("phase=audio_alloc_failed"); ndspExit(); return false; }\n    memset(audio_buffer,0,BUFFER_SIZE);']
 ]);
 edit('Xash3DS/engine/common/launcher.c',[
- ['\tchar gamedir_buf[32] = "";','\t#ifdef _3DS\n\tchar *baseline_args[] = {"cz3ds","-log","-dev","2","+map","c1a0",NULL};\n\targc = sizeof(baseline_args)/sizeof(baseline_args[0])-1;\n\targv = baseline_args;\n\t#endif\n\tchar gamedir_buf[32] = "";']
+ ['\tchar gamedir_buf[32] = "";','\t#ifdef _3DS\n\tchar *baseline_args[] = {"cs3ds","-log","-dev","2","+map","c1a0",NULL};\n\targc = sizeof(baseline_args)/sizeof(baseline_args[0])-1;\n\targv = baseline_args;\n\t#endif\n\tchar gamedir_buf[32] = "";']
 ]);
 edit('Xash3DS/engine/client/joyinput.c',[[ 'i < sizeof(bind)', 'i < MAX_AXES' ]]);
 edit('Xash3DS/engine/client/input.c',[
@@ -121,4 +121,4 @@ edit('Xash3DS/engine/client/cl_parse.c',[[
 ]]);
 console.log('Applied verified declarations/socket casts and strict linking to '+root);
 
-{const p=path.join(root,'Xash3DS/engine/common/host.c');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replaceAll('sdmc:/xash3d','sdmc:/3ds/cz3ds/runtime'));}
+{const p=path.join(root,'Xash3DS/engine/common/host.c');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replaceAll('sdmc:/xash3d','sdmc:/3ds/cs3ds/runtime'));}

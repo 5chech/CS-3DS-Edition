@@ -4,7 +4,7 @@ Average FPS, server and client time while nine bots that cannot die shoot withou
 import subprocess,sys,time,re,pathlib,threading,queue,json,collections,socket
 root=pathlib.Path('.').resolve()
 emu,prep=(pathlib.Path(a).resolve() for a in sys.argv[1:3]); m,out=sys.argv[3:5]; sample='sample' in sys.argv
-sd=emu/'user/sdmc/3ds/cz3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'; flag=sd/'runtime/cstrike/cz-test-mode.flag'
+sd=emu/'user/sdmc/3ds/cs3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'; flag=sd/'runtime/cstrike/cz-test-mode.flag'
 script.parent.mkdir(exist_ok=True)
 slider=next((a[7:] for a in sys.argv if a.startswith('slider=')),'0')
 cap=next((a[4:] for a in sys.argv if a.startswith('fps=')),'30')
@@ -25,10 +25,10 @@ try:
     ab=next((a[3:] for a in sys.argv if a.startswith('ab=')),''); (sd/'shots/ab.on').write_text(ab) if ab else None
     script.write_text('\n'.join(['wait','wait',f'fps_max {cap}','set cz_lan_match 0','set cz_test_match 1','set cz_bot_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"','alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1"','maxplayers 10;latch;set cz_bot_count 9;set cz_fill_bots 1;set cz_team_target 5',f"set cz_stereo {int(slider!='0')}",(f'cz_lan_host {m} 5 0' if 'host' in sys.argv else f'map {m}'),'']))
     old={p.name for p in sd.glob('engine-*-0.log')}
-    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cz3ds.3dsx')],cwd=emu)
+    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cs3ds.3dsx')],cwd=emu)
     if sample:
         time.sleep(4)
-        g=subprocess.Popen(['C:/devkitPro/devkitARM/bin/arm-none-eabi-gdb.exe','-nx','-q','--interpreter=mi2',str(prep/'Xash3DS/cz3ds.elf')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace')
+        g=subprocess.Popen(['C:/devkitPro/devkitARM/bin/arm-none-eabi-gdb.exe','-nx','-q','--interpreter=mi2',str(prep/'Xash3DS/cs3ds.elf')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace')
         threading.Thread(target=lambda:[lines.put(l.rstrip()) for l in g.stdout],daemon=True).start()
         send('-gdb-set mi-async on'); send('-target-select remote 127.0.0.1:24701'); wait('^connected',60); send('-exec-continue'); wait('^running')
     t0=time.time(); log=None; ready=None

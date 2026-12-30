@@ -3,7 +3,7 @@
 #include "server.h"
 #include <3ds.h>
 #include <malloc.h>
-#include "cz3ds_diag.h"
+#include "cs3ds_diag.h"
 #include "cz_memory_diag.h"
 extern u32 __ctru_heap_size;
 extern char *fake_heap_start, *fake_heap_end;

@@ -1,9 +1,10 @@
+#include "cz_update_version.h"
 /* Wallpaper files stay on the SD card. Only the current top image and picker
  * thumbnails are cached, and both caches are released before map loading. */
 enum { WALL_W = 400, WALL_H = 218, WALL_DEFAULT = 4,
        THUMB_W = 94, THUMB_H = 62, FILE_ROWS = 6, WALL_PATH = 512 };
 #define WALL_ROOT "sdmc:/"
-#define WALL_DIR WALL_ROOT "3ds/cz3ds/"
+#define WALL_DIR WALL_ROOT "3ds/cs3ds/"
 #define WALL_CUSTOM_PATH WALL_DIR "wallpaper-path.txt"
 
 static const char wallpaperCredits[] =
@@ -169,7 +170,7 @@ void CZUI_TopMenu(int active)
 }
 
 /* The buttons named on the black bar, as white shapes with black letters. */
-enum { HINT_DPAD, HINT_A, HINT_B, HINT_X, HINT_LR, HINT_KINDS };
+enum { HINT_DPAD, HINT_A, HINT_B, HINT_X, HINT_LR, HINT_START, HINT_KINDS };
 typedef struct { int icon; const char *label; } WallHintItem;
 
 #include "cz_hint_keys.h"
@@ -187,13 +188,17 @@ static void HintKeyWide(uint16_t *p, int x, int y, int width, int height, const 
 
 static void HintKey(uint16_t *p, int x, int y, int size, const char *rows) { HintKeyWide(p,x,y,size,size,rows); }
 
-static int HintIconWidth(int icon) { return icon==HINT_LR ? 24 : 13; }
+static int HintIconWidth(int icon) { return icon==HINT_LR ? 24 : icon==HINT_START ? 36 : 13; }
 
 static void HintIcon(uint16_t *p, int x, int icon)
 {
     const int top=WALL_H+5;
     const uint16_t white = RGB8_to_565(235,235,235);
-    if (icon==HINT_DPAD) {
+    if (icon==HINT_START) {	// a long key with its name in it
+        Rect(p,x+1,top,34,13,white);
+        Rect(p,x,top+1,36,11,white);
+        Label(p,x+(36-TextWidth("START"))/2+1,top+3,34,"START",0);
+    } else if (icon==HINT_DPAD) {
         Rect(p,x+4,top,5,13,white);
         Rect(p,x,top+4,13,5,white);
     } else if (icon==HINT_LR) {
@@ -203,8 +208,30 @@ static void HintIcon(uint16_t *p, int x, int icon)
 }
 
 /* The hints side by side. Where the words do not all fit, the longest give up width first. */
+/* The version, small and grey at the right of the black bar, in letters three by five so that it
+   stays out of the way. Whatever else the bar holds is drawn over it. */
+static int wallVersionRight=WALL_W-6;
+
+static void WallVersion(uint16_t *p)
+{
+    static const char letters[]="0123456789.-abet";
+    static const uint16_t shapes[]={	// rows of three, top row in the high bits
+        0x7b6f,0x2c97,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf,
+        0x0002,0x01c0,0x076f,0x49ae,0x0573,0x2e93};
+    const char *text=CZ_RELEASE_VERSION;
+    int x=wallVersionRight-4*(int)strlen(text)+1;
+    for (;*text;++text,x+=4) {
+        const char *found=strchr(letters,*text);
+        if (!found) continue;
+        for (int row=0;row<5;++row)
+            for (int col=0;col<3;++col)
+                if (shapes[found-letters] & (0x4000u>>(row*3+col))) Rect(p,x+col,WALL_H+9+row,1,1,RGB8_to_565(110,110,110));
+    }
+}
+
 static void WallHints(uint16_t *p, const WallHintItem *items, int count)
 {
+    WallVersion(p);
     const uint16_t gray = RGB8_to_565(190,190,190);
     int words[HINT_KINDS], longest=0, room=WALL_W-12-(count-1)*11;
     for (int i=0;i<count;++i) {
@@ -220,6 +247,7 @@ static void WallHints(uint16_t *p, const WallHintItem *items, int count)
     int x=6;
     for (int i=0;i<count;++i) {
         const int width=words[i]<longest ? words[i] : longest;
+        Rect(p,x-3,WALL_H,HintIconWidth(items[i].icon)+4+width+6,240-WALL_H,0);	// over the version
         HintIcon(p,x,items[i].icon);
         x+=HintIconWidth(items[i].icon)+4;
         FitLabel(p,x,WALL_H+8,width,items[i].label,gray);
@@ -265,14 +293,48 @@ void CZUI_Quitting(void)
     } while (sweep<TOAST_UNIT);
 }
 
+int CZCL_Connecting(void);	// cl_view.c
+
+static int loadingPictureUp;	// the top screen still shows the wallpaper a load left there
+
+/* The picture left up by the load goes dark before the game takes the screen. */
+static void FadeLoadingPicture(void)
+{
+    loadingPictureUp=0;
+    if (!CZCS_Animations()) return;
+    LoadTopWallpaper(CZCS_Wallpaper());	// let go for the load, read again for this
+    if (!wallpaperPixels) return;
+    const u64 start=osGetTime();
+    int gone;
+    do {
+        while (gspIsPresentPending(GFX_TOP)) gspWaitForEvent(GSPGPU_EVENT_VBlank0,false);
+        uint16_t *p=(uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
+        if (!p) break;
+        gone=(int)((osGetTime()-start)*TOAST_UNIT/350);
+        if (gone>TOAST_UNIT) gone=TOAST_UNIT;
+        memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
+        Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
+        Label(p,14,WALL_H+7,350,"Loading",RGB8_to_565(177,177,177));
+        WallVersion(p);
+        for (int i=0;i<WALL_W*240;++i) p[i]=MixToastColor(p[i],0,gone);
+        GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
+        gfxScreenSwapBuffers(GFX_TOP,false);
+        gspWaitForEvent(GSPGPU_EVENT_VBlank0,false);
+    } while (gone<TOAST_UNIT);
+    FreeWallpaper();
+}
+
 /* 1 means the top screen is dealt with, 0 leaves it to the engine. */
 int CZUI_TopFrame(void)
 {
+    // While a map loads the engine would draw its own old menu: the picture already up stays.
+    const int connecting=CZCL_Connecting();
     if (!ClosingGame()) CZLang_Set(CZCS_Language());
     // Start was pressed and the loading picture is up: the old menu underneath stays unseen.
     if (startShown && UiWaitingToLoad()) return 1;
     if (loading[0]) {
-        if (!wallTopEnabled || !wallpaperPixels) return UiWaitingToLoad();
+        // The picture stays until the match takes over: an early game frame would break its fade.
+        if (!wallTopEnabled || !wallpaperPixels) return loadingPictureUp || connecting || UiWaitingToLoad();
         // One wait is not always enough, and giving up let the engine's menu through.
         while (gspIsPresentPending(GFX_TOP)) gspWaitForVBlank();
         uint16_t *p=(uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
@@ -280,12 +342,17 @@ int CZUI_TopFrame(void)
         memcpy(p,wallpaperPixels,WALL_W*240*sizeof(*p));
         Rect(p,0,WALL_H,WALL_W,240-WALL_H,0);
         Label(p,14,WALL_H+7,350,"Loading",RGB8_to_565(177,177,177));
+        WallVersion(p);
         GSPGPU_FlushDataCache(p,WALL_W*240*sizeof(*p));
         gfxScreenSwapBuffers(GFX_TOP,false);
         wallTopPage=-1;
         startShown=UiWaitingToLoad();
+        loadingPictureUp=1;
         return 1;
     }
+    if (connecting) return 1;
+    if (gameplay && loadingPictureUp) FadeLoadingPicture();
+    loadingPictureUp=0;
     if (!wallTopEnabled || gameplay) { wallTopPage = -1; return 0; }
     int index = CZCS_Wallpaper();
     static unsigned drawnUpdate;
@@ -331,11 +398,13 @@ int CZUI_TopFrame(void)
     const char *updateAction=UpdateToastAction(updateMotion);
     if (backdrop) {
     } else if (wallKeyboard) {
+        WallVersion(p);
         Label(p,14,WALL_H+7,350,"Touch keys to type",RGB8_to_565(177,177,177));
         // The keyboard over a match or menu closes with B; the name editor has its own buttons.
         if (!(nameEditing && page==PAGE_PLAYER_NAME)) {
             const WallHintItem hide={HINT_B,"Hide keys"};
             const int width=HintIconWidth(HINT_B)+4+TextWidth(hide.label)-1;
+            Rect(p,WALL_W-11-width,WALL_H,width+11,240-WALL_H,0);
             HintIcon(p,WALL_W-8-width,HINT_B);
             Label(p,WALL_W-8-width+HintIconWidth(HINT_B)+4,WALL_H+8,TextWidth(hide.label),hide.label,RGB8_to_565(190,190,190));
         }

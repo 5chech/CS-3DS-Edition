@@ -4,7 +4,7 @@ extern "C" void CZDiag_Log(const char *format, ...);
 static bool CZFollow(CBasePlayer *me)
 {
 	static int mode=-1; static CBasePlayer *hidden; static float ready;
-	if (mode<0) { FILE *f=fopen("sdmc:/3ds/cz3ds/shots/follow.on","rb"); mode=f!=NULL; if (f) fclose(f); }
+	if (mode<0) { FILE *f=fopen("sdmc:/3ds/cs3ds/shots/follow.on","rb"); mode=f!=NULL; if (f) fclose(f); }
 	if (!mode) return false;
 	me->pev->takedamage=DAMAGE_NO; me->pev->solid=SOLID_NOT; me->pev->movetype=MOVETYPE_NOCLIP; me->pev->flags|=FL_NOTARGET;
 	if (!ready) { ready=gpGlobals->time+8; }
@@ -19,7 +19,7 @@ static bool CZFollow(CBasePlayer *me)
 	me->pev->angles=p->pev->v_angle; me->pev->v_angle=p->pev->v_angle; me->pev->fixangle=1;
 	return true;
 }
-static bool CZFlag(const char *n) { char f[80]; snprintf(f,sizeof(f),"sdmc:/3ds/cz3ds/shots/%s.on",n); FILE *h=fopen(f,"rb"); if (h) fclose(h); return h!=NULL; }
+static bool CZFlag(const char *n) { char f[80]; snprintf(f,sizeof(f),"sdmc:/3ds/cs3ds/shots/%s.on",n); FILE *h=fopen(f,"rb"); if (h) fclose(h); return h!=NULL; }
 /* Throwaway: throw a real HE grenade at our own feet and log our health. */
 static void CZNade(CBasePlayer *me)
 {
@@ -56,9 +56,9 @@ static void CZFight(CBasePlayer *me)
 		}
 		CZDiag_Log("phase=bench_ready fight ct=%d t=%d open=%.2f",n[1],n[0],best); set=true;
 	}
-	{ static bool given; if (!given) { given=true; char item[32]; FILE *f=fopen("sdmc:/3ds/cz3ds/shots/give.on","rb"); if (f) { if (fscanf(f,"%31s",item)==1) { me->RemoveAllItems(FALSE); me->GiveNamedItem(STRING(ALLOC_STRING(item))); } fclose(f); } } }
+	{ static bool given; if (!given) { given=true; char item[32]; FILE *f=fopen("sdmc:/3ds/cs3ds/shots/give.on","rb"); if (f) { if (fscanf(f,"%31s",item)==1) { me->RemoveAllItems(FALSE); me->GiveNamedItem(STRING(ALLOC_STRING(item))); } fclose(f); } } }
 	UTIL_SetOrigin(me->pev,eye); me->pev->velocity=g_vecZero; me->pev->angles=face; me->pev->v_angle=face; me->pev->fixangle=1;
-	{ static int shot; static float next; if (!next) next=gpGlobals->time+6; static const bool shoot=CZFlag("shoot"); if (shoot && shot<4 && gpGlobals->time>=next) { next=gpGlobals->time+1.7f; ++shot; sprintf(czCapturePath,"sdmc:/3ds/cz3ds/shots/fight_%s-%d.raw",STRING(gpGlobals->mapname),shot); } }
+	{ static int shot; static float next; if (!next) next=gpGlobals->time+6; static const bool shoot=CZFlag("shoot"); if (shoot && shot<4 && gpGlobals->time>=next) { next=gpGlobals->time+1.7f; ++shot; sprintf(czCapturePath,"sdmc:/3ds/cs3ds/shots/fight_%s-%d.raw",STRING(gpGlobals->mapname),shot); } }
 	int firing=0;
 	for (int i=2;i<=gpGlobals->maxClients;++i) {
 		CBasePlayer *p=static_cast<CBasePlayer *>(UTIL_PlayerByIndex(i)); if (!p || !p->IsAlive() || spots[i]==g_vecZero) continue;
@@ -79,7 +79,7 @@ static void CZScan(CBasePlayer *me)
 	if (!ready) ready=gpGlobals->time+8;
 	if (gpGlobals->time<ready) return;
 	if (step<0) {
-		float x,y,z; FILE *f=fopen("sdmc:/3ds/cz3ds/shots/spot.on","rb");
+		float x,y,z; FILE *f=fopen("sdmc:/3ds/cs3ds/shots/spot.on","rb");
 		while (f && n<60 && fscanf(f,"%f %f %f %f",&x,&y,&z,&yaws[n])==4) { fixed=true; eye[n++]=Vector(x,y,z); }
 		if (f) fclose(f);
 		if (!fixed) {
@@ -95,7 +95,7 @@ static void CZScan(CBasePlayer *me)
 	}
 	if (!fixed && gpGlobals->time>=next) { next=gpGlobals->time+0.35f; yaw=(step&3)*90; if (++step>n*4) { step=1; CZDiag_Log("phase=scan_done"); } }
 	const int place=(int)((gpGlobals->time-ready)/2)%n; if (fixed) yaw=yaws[place];
-	static const bool shoot=CZFlag("shoot"); if (shoot && fixed && place>shot && (gpGlobals->time-ready)-place*2>1) { shot=place; sprintf(czCapturePath,"sdmc:/3ds/cz3ds/shots/spot_%s-%02d.raw",STRING(gpGlobals->mapname),shot); }
+	static const bool shoot=CZFlag("shoot"); if (shoot && fixed && place>shot && (gpGlobals->time-ready)-place*2>1) { shot=place; sprintf(czCapturePath,"sdmc:/3ds/cs3ds/shots/spot_%s-%02d.raw",STRING(gpGlobals->mapname),shot); }
 	const Vector face(0,yaw,0); const Vector at=eye[fixed ? place : (step-1)/4];
 	UTIL_SetOrigin(me->pev,at); me->pev->velocity=g_vecZero; me->pev->angles=face; me->pev->v_angle=face; me->pev->fixangle=1;
 }

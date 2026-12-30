@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$R
 $ErrorActionPreference='Stop'
 $project=(Get-Location).Path
 $emu=(Resolve-Path build/lan-validation/host).Path
-$sd=Join-Path $emu 'user/sdmc/3ds/cz3ds'
+$sd=Join-Path $emu 'user/sdmc/3ds/cs3ds'
 $binary=(Resolve-Path $Executable).Path
 $reportPath=[IO.Path]::GetFullPath($Report)
 if(!$reportPath.StartsWith((Join-Path $project 'build')+'\') -or (Test-Path $reportPath)){throw 'Fresh report inside build required'}

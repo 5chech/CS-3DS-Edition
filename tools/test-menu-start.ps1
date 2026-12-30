@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$R
 $ErrorActionPreference='Stop'
 $emu=(Resolve-Path 'build/map-validation-2127.1/azahar-windows-msvc-2127.1').Path
 & (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $emu
-$sd=Join-Path $emu 'user/sdmc/3ds/cz3ds';$binary=(Resolve-Path $Executable).Path
+$sd=Join-Path $emu 'user/sdmc/3ds/cs3ds';$binary=(Resolve-Path $Executable).Path
 $cfg=Join-Path $sd 'runtime/cstrike/userconfig.d/mapcheck.cfg'
 $flag=Join-Path $sd 'runtime/cstrike/cz-test-mode.flag'
 if(Test-Path $flag){throw 'Another automated test is active'}

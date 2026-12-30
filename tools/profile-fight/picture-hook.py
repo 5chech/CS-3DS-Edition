@@ -4,12 +4,12 @@ for p in map(pathlib.Path,sys.argv[1:]):
     subprocess.run([sys.executable,'tools/prepare-map-capture.py',str(p)],check=True)
     v=p/'Xash3DS/engine/client/cl_view.c'; s=v.read_text()
     a='Sys_CheckParm("-czcapture") ? 1 : -1'; assert s.count(a)==1
-    s=s.replace(a,'fopen("sdmc:/3ds/cz3ds/shots/views.on","rb") ? 1 : -1')
+    s=s.replace(a,'fopen("sdmc:/3ds/cs3ds/shots/views.on","rb") ? 1 : -1')
     # pair.on: every picture also shows the same moment with one setting off (its name in the file, r_gpuskin if empty) (name ends in .cpu).
     a='\t\tR_RenderFrame( &cl.refdef, true );\n'; assert s.count(a)==1
     s=s.replace(a,'''\t\t{
 \t\t\tstatic int pair = -1; static char cvar[32];
-\t\t\tif( pair < 0 ) { FILE *f = fopen( "sdmc:/3ds/cz3ds/shots/pair.on", "rb" ); pair = f != NULL; if( f && fscanf( f, "%31s", cvar ) != 1 ) strcpy( cvar, "r_gpuskin" ); if( f ) fclose( f ); }
+\t\t\tif( pair < 0 ) { FILE *f = fopen( "sdmc:/3ds/cs3ds/shots/pair.on", "rb" ); pair = f != NULL; if( f && fscanf( f, "%31s", cvar ) != 1 ) strcpy( cvar, "r_gpuskin" ); if( f ) fclose( f ); }
 \t\t\tif( pair && czCapturePath[0] )
 \t\t\t{
 \t\t\t\tchar name[96];
@@ -29,7 +29,7 @@ for p in map(pathlib.Path,sys.argv[1:]):
 \t\t\tstatic char name[32];
 \t\t\tstatic double sum[2], worst[2], gpu[2], whole[2], gpuAt, wholeAt; extern double pglGpuSeconds( void );
 \t\t\textern double cz_abStart; extern void CZDiag_Log( const char *format, ... );
-\t\t\tif( ab < 0 ) { FILE *f = fopen( "sdmc:/3ds/cz3ds/shots/ab.on", "rb" ); ab = f && fscanf( f, "%31s", name ) == 1; if( f ) fclose( f ); }
+\t\t\tif( ab < 0 ) { FILE *f = fopen( "sdmc:/3ds/cs3ds/shots/ab.on", "rb" ); ab = f && fscanf( f, "%31s", name ) == 1; if( f ) fclose( f ); }
 \t\t\tif( ab )
 \t\t\t{
 \t\t\t\tconst double now = Sys_DoubleTime(), spent = now - cz_abStart, gpuNow = pglGpuSeconds();
@@ -50,7 +50,7 @@ for p in map(pathlib.Path,sys.argv[1:]):
     s=s.replace(a,'''\t\t{
 \t\t\tstatic int scan = -1, count; static vec3_t at; static float yaw; static double sum, ents;
 \t\t\textern double cz_abStart, cz_entTime; extern void CZDiag_Log( const char *format, ... );
-\t\t\tif( scan < 0 ) { FILE *f = fopen( "sdmc:/3ds/cz3ds/shots/scan.on", "rb" ); scan = f != NULL; if( f ) fclose( f ); }
+\t\t\tif( scan < 0 ) { FILE *f = fopen( "sdmc:/3ds/cs3ds/shots/scan.on", "rb" ); scan = f != NULL; if( f ) fclose( f ); }
 \t\t\tif( scan )
 \t\t\t{
 \t\t\t\tif( !VectorCompare( at, cl.refdef.simorg ) || yaw != cl.refdef.cl_viewangles[1] )
@@ -69,7 +69,7 @@ for p in map(pathlib.Path,sys.argv[1:]):
     t=t.replace(a,'\t\t{ extern double cz_entTime; cz_entTime = Sys_DoubleTime() - start; }\n'+a); r.write_text(t,encoding='latin1',newline='\n')
     b=p/'regamelite/dlls/multiplay_gamerules.cpp'; s=b.read_text(encoding='latin1')
     a='\tUTIL_SetOrigin(me->pev,eye); me->pev->velocity=g_vecZero;\n'; assert s.count(a)==1
-    s=s.replace(a,'\t{ static int shot; static float next; if (!next) next=gpGlobals->time+3; if (shot<4 && gpGlobals->time>=next) { next=gpGlobals->time+1.5f; ++shot; extern char czCapturePath[96]; sprintf(czCapturePath,"sdmc:/3ds/cz3ds/shots/bench_%s-%d.raw",STRING(gpGlobals->mapname),shot); } }\n'+a)
+    s=s.replace(a,'\t{ static int shot; static float next; if (!next) next=gpGlobals->time+3; if (shot<4 && gpGlobals->time>=next) { next=gpGlobals->time+1.5f; ++shot; extern char czCapturePath[96]; sprintf(czCapturePath,"sdmc:/3ds/cs3ds/shots/bench_%s-%d.raw",STRING(gpGlobals->mapname),shot); } }\n'+a)
     s=s.replace('extern "C" void CZDiag_Log(const char *format, ...);\n','extern "C" void CZDiag_Log(const char *format, ...);\nextern "C" { extern char czCapturePath[96]; }\n',1)
     s=s.replace(' extern char czCapturePath[96]; sprintf',' sprintf'); b.write_text(s,encoding='latin1',newline='\n')
 b=p/'regamelite/dlls/bot/cs_bot.cpp'; s=b.read_text(encoding='latin1'); a='\t\t\tPrimaryAttack();\n'; assert s.count(a)==1
@@ -77,7 +77,7 @@ s=s.replace(a,'\t\t\tczWallShot[entindex()]=1;\n'+a).replace('void CCSBot::BotTo
 # sight.on: every sight test is also answered the long way; "phase=sight" logs how often the two differ.
 b=p/'regamelite/dlls/bot/cs_bot_vision.cpp'; s=b.read_text(encoding='latin1')
 a='\tif (!CZ_WorldLineClear(&GetEyePosition().x, &pos->x))\n\t\treturn false;\n'; assert s.count(a)==1
-s=s.replace(a,'''\tstatic int check=-1, tests, blocked, differ; static float next; if (check<0) { FILE *f=fopen("sdmc:/3ds/cz3ds/shots/sight.on","rb"); check=f!=NULL; if (f) fclose(f); }
+s=s.replace(a,'''\tstatic int check=-1, tests, blocked, differ; static float next; if (check<0) { FILE *f=fopen("sdmc:/3ds/cs3ds/shots/sight.on","rb"); check=f!=NULL; if (f) fclose(f); }
 \tif (check) { TraceResult full; UTIL_TraceLine(GetEyePosition(), *pos, ignore_monsters, ignore_glass, ENT(pev), &full); const bool open=CZ_WorldLineClear(&GetEyePosition().x, &pos->x); ++tests; if (!open) { ++blocked; if (full.flFraction==1.0f) ++differ; }
 \t\tif (gpGlobals->time>next || gpGlobals->time<next-20) { next=gpGlobals->time+10; CZDiag_Log("phase=sight tests=%d blocked=%d differ=%d",tests,blocked,differ); } }
 '''+a)

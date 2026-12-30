@@ -4,7 +4,7 @@ import ctypes,random,struct,subprocess,sys
 from pathlib import Path
 from unicorn import Uc,UC_ARCH_ARM,UC_MODE_ARM,UC_HOOK_CODE
 from unicorn.arm_const import *
-elf=Path(sys.argv[1])/'Xash3DS/cz3ds.elf'; symbols={}
+elf=Path(sys.argv[1])/'Xash3DS/cs3ds.elf'; symbols={}
 for row in subprocess.check_output(['C:/devkitPro/devkitARM/bin/arm-none-eabi-nm.exe','-n',elf],text=True).splitlines():
     f=row.split()
     if len(f)==3: symbols.setdefault(f[2],int(f[0],16))

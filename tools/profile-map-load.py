@@ -10,7 +10,7 @@ import collections, json, pathlib, queue, re, subprocess, sys, threading, time
 emu, exe, prepared = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
 map_name, out = sys.argv[4], pathlib.Path(sys.argv[5])
 bots = int(sys.argv[6]) if len(sys.argv) > 6 else 9
-sd = emu / "user/sdmc/3ds/cz3ds"
+sd = emu / "user/sdmc/3ds/cs3ds"
 config = emu / "user/config/qt-config.ini"
 script = sd / "runtime/cstrike/userconfig.d/mapcheck.cfg"
 flag = sd / "runtime/cstrike/cz-test-mode.flag"
@@ -60,7 +60,7 @@ try:
     time.sleep(4)
     gdb = subprocess.Popen(
         ["C:/devkitPro/devkitARM/bin/arm-none-eabi-gdb.exe", "-nx", "-q", "--interpreter=mi2",
-         str(prepared / "Xash3DS/cz3ds.elf")],
+         str(prepared / "Xash3DS/cs3ds.elf")],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     threading.Thread(target=lambda: [lines.put(l.rstrip()) for l in gdb.stdout], daemon=True).start()
     send("-gdb-set mi-async on")

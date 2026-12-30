@@ -4,6 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+int CZUI_SetupScreen(const char *missing, const char *const *files, const char *const *states, int count);
 void CZUI_ScoreBegin(void);
 void CZUI_ScoreRow(int index, const char *name, int kills, int deaths, int ping, int team, int dead, int local, int health);
 int CZUI_WelcomeFrame(void);

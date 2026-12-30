@@ -27,7 +27,7 @@ const dumped=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-objcopy.exe',['
 if(dumped.status||!fs.existsSync(heapFile))throw Error('Cannot verify compiled heap profile');
 const heapBytes=fs.readFileSync(heapFile);
 if(heapBytes.length!==4||heapBytes.readUInt32LE()!==28*1024*1024)throw Error('Compiled CS heap profile differs from 28 MiB');
-const binary=fs.readFileSync(path.join(root,'Xash3DS/cz3ds.3dsx'));
+const binary=fs.readFileSync(path.join(root,'Xash3DS/cs3ds.3dsx'));
 const lanMetadata=JSON.parse(read('lan-compatibility.json'));
 const lanSources=['upstreams.json','tools/configure-cstrike.mjs','tools/configure-lan.mjs','tools/configure-lobby.mjs','tools/configure-polish.mjs','tools/configure-match.mjs','tools/lan-assets.mjs',...fs.readdirSync('native/cstrike').sort().map(f=>'native/cstrike/'+f),...fs.readdirSync('native/third_party/qrcodegen').sort().map(f=>'native/third_party/qrcodegen/'+f)];
 const sourceDigest=createHash('sha256');for(const f of lanSources)sourceDigest.update(f).update(fs.readFileSync(f));
@@ -68,7 +68,7 @@ if(generatedPack) {
 }
 
 const stamp=new Date().toISOString().replaceAll(/[:.]/g,'-'),staging=path.join(root,'cs-delivery-'+stamp);
-const data=path.join(staging,'game-data/3ds/cz3ds/runtime/cstrike'),app=path.join(staging,'sd-card/3ds/cz3ds');fs.mkdirSync(data,{recursive:true});fs.mkdirSync(app,{recursive:true});
+const data=path.join(staging,'game-data/3ds/cs3ds/runtime/cstrike'),app=path.join(staging,'sd-card/3ds/cs3ds');fs.mkdirSync(data,{recursive:true});fs.mkdirSync(app,{recursive:true});
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const menuArtArg=process.argv.find(arg=>arg.startsWith('--menu-art='));
 if(menuArtArg){
@@ -82,11 +82,11 @@ if(menuArtArg){
      return artwork.subarray(offset,offset+32).toString().split(String.fromCharCode(0))[0]!==m.name;
     })))
   throw Error('Invalid handheld menu artwork pack');
- fs.writeFileSync(path.join(app,'cz-menu-art.bin'),artwork);
+ fs.writeFileSync(path.join(app,'cs-menu-art.bin'),artwork);
  fs.writeFileSync(path.join(staging,'MENU_ART.txt'),
-  'Copy cz-menu-art.bin next to cz3ds.3dsx on the SD card. This local artwork pack uses the supplied reference deck. Map artwork comes from your installed CS 1.6 files and local emulator captures, where supplied. For private testing only.\nArtwork SHA256 '+hash(artwork)+'\n');
+  'Copy cs-menu-art.bin next to cs3ds.3dsx on the SD card. This local artwork pack uses the supplied reference deck. Map artwork comes from your installed CS 1.6 files and local emulator captures, where supplied. For private testing only.\nArtwork SHA256 '+hash(artwork)+'\n');
 }
-if(binary.toString('ascii',0,4)!=='3DSX')throw Error('Invalid executable');fs.writeFileSync(path.join(app,'cz3ds.3dsx'),binary,{flag:'wx'});
+if(binary.toString('ascii',0,4)!=='3DSX')throw Error('Invalid executable');fs.writeFileSync(path.join(app,'cs3ds.3dsx'),binary,{flag:'wx'});
 let files=[],loose=[],gameDataMiB=0,dataRequirement;
 if(!process.argv.includes('--executable-only')) {
 files=writePak(collectAssets(path.resolve('Half-Life/cstrike')),path.join(data,'pak0.pak'));
@@ -94,7 +94,7 @@ const entries=verifyPak(path.join(data,'pak0.pak'));
 for(const name of ['maps/de_dust2.bsp','models/v_knife.mdl','models/player/urban/urban.mdl','delta.lst'])if(!entries.some(e=>e.name.toLowerCase()===name))throw Error('Required CS asset missing: '+name);
 for(const f of fs.readdirSync('Half-Life/cstrike'))if(/\.wad$/i.test(f)){fs.copyFileSync(path.join('Half-Life/cstrike',f),path.join(data,f));loose.push({name:f,sha256:hash(fs.readFileSync(path.join(data,f)))});}
 fs.copyFileSync('Half-Life/cstrike/liblist.gam',path.join(data,'liblist.gam'));
-for(const f of ['cz3ds.cfg','valve.rc'])fs.copyFileSync(path.join('native/cstrike',f),path.join(data,f));
+for(const f of ['cs3ds.cfg','valve.rc'])fs.copyFileSync(path.join('native/cstrike',f),path.join(data,f));
 gameDataMiB=(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>sum+fs.statSync(path.join(data,f.name)).size,0))/1048576;
 } else if(!generatedNavigation) {
  const previous='dist/cstrike-2026-12-01T11-10-10-771Z';
@@ -104,10 +104,18 @@ gameDataMiB=(fs.statSync(path.join(data,'pak0.pak')).size+loose.reduce((sum,f)=>
 }
 
 let botEntries, botPak;
+const wallpaperArg=process.argv.find(arg=>arg.startsWith('--wallpaper='));
+if(wallpaperArg) {
+ // Only the project's own default picture goes out. The game lists the pictures it finds.
+ const picture=fs.readFileSync(wallpaperArg.slice('--wallpaper='.length));
+ if(picture.toString('ascii',0,2)!=='BM')throw Error('Wallpaper must be a BMP');
+ fs.mkdirSync(path.join(app,'wallpapers'),{recursive:true});
+ fs.writeFileSync(path.join(app,'wallpapers/5.bmp'),picture,{flag:'wx'});
+}
 if(generatedNavigation) {
  const runtime=path.join(app,'runtime/cstrike');
  fs.mkdirSync(runtime,{recursive:true});
- botPak=path.join(runtime,'cz-generated-nav.pak');
+ botPak=path.join(runtime,'cs-generated-nav.pak');
  fs.writeFileSync(botPak,generatedNavigation.bytes,{flag:'wx'});
  fs.writeFileSync(path.join(staging,'generated-nav-manifest.json'),JSON.stringify(generatedNavigation.manifest,null,2)+'\n');
  botEntries=generatedNavigation.entries;
@@ -126,7 +134,7 @@ const configFiles=['tools/configure-lobby.mjs','tools/configure-polish.mjs','too
 const compiler=spawnSync('C:/devkitPro/devkitARM/bin/arm-none-eabi-gcc.exe',['--version'],{encoding:'utf8'});
 const packages=spawnSync('C:/devkitPro/msys2/usr/bin/pacman.exe',['-Q'],{encoding:'utf8',env:{...process.env,PATH:'C:/devkitPro/msys2/usr/bin;'+process.env.PATH}});
 if(compiler.status||packages.status)throw Error('Toolchain metadata unavailable');
-const manifest={schema:1,kind:'Counter-Strike local Wi-Fi and multi-map bot pilot',lanCompatibility:JSON.parse(read('lan-compatibility.json')),buildId:'cs-0026',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cz3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,memoryExperiment:{linearHeapBytes:28*1024*1024,offlineHistoryFrames:16,lanHistoryFrames:32,originalMultiplayerHistoryFrames:128,offlinePacketHistoryBytesSaved:7311360,optionalOverviewMaxPixels:262144,clientEntityReservation:"GI->max_edicts before map precache",indexedScratchPayloadBytes:1048576,dllFileSingleBuffer:true,studioLogLimit:256,hardwareValidated:false},requiresExistingValveData:true,gameDataMiB,dataRequirement};
+const manifest={schema:1,kind:'Counter-Strike local Wi-Fi and multi-map bot pilot',lanCompatibility:JSON.parse(read('lan-compatibility.json')),buildId:'cs-0026',hardwareTested:false,createdAt:new Date().toISOString(),outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(path.join(root,'Xash3DS/cs3ds.elf'))),debugDirectory:path.relative(project,root),deploymentPath:'sd-card/3ds/cs3ds/cs3ds.3dsx',sourcePreparation:JSON.parse(read('cstrike-preparation.json')),baselinePreparation:JSON.parse(read('preparation.json')),toolchain:{compiler:compiler.stdout,packages:packages.stdout},configurationHashes:Object.fromEntries(configFiles.map(f=>[f,hash(fs.readFileSync(f))])),symbolMapHashes:Object.fromEntries(['client','server','mainui'].map(n=>[n,hash(fs.readFileSync(path.join(root,'symbol-maps',n+'-all.txt')))])),abiReport:JSON.parse(read('abi/report.json')),strongSymbolCollisions:0,instructionScanCandidates:0,memoryExperiment:{linearHeapBytes:28*1024*1024,offlineHistoryFrames:16,lanHistoryFrames:32,originalMultiplayerHistoryFrames:128,offlinePacketHistoryBytesSaved:7311360,optionalOverviewMaxPixels:262144,clientEntityReservation:"GI->max_edicts before map precache",indexedScratchPayloadBytes:1048576,dllFileSingleBuffer:true,studioLogLimit:256,hardwareValidated:false},requiresExistingValveData:true,gameDataMiB,dataRequirement};
 fs.writeFileSync(path.join(staging,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(staging,'game-data-manifest.json'),JSON.stringify({files,looseWads:loose,botFiles:botEntries,botPakSha256:hash(fs.readFileSync(botPak))},null,2)+'\n');
 fs.copyFileSync('docs/CSTRIKE_TEST.md',path.join(staging,'TESTING.md'));
@@ -134,7 +142,20 @@ fs.copyFileSync('docs/LAN_TEST.md',path.join(staging,'LOCAL_WIFI.md'));
 fs.copyFileSync(path.join(root,'lan-compatibility.json'),path.join(staging,'lan-compatibility.json'));
 for(const [label,folder]of [['engine','Xash3DS'],['client','csclient'],['server','regamelite']])for(const f of fs.readdirSync(path.join(root,folder)))if(/^(COPYING|LICENSE)(\.|$)/i.test(f)&&fs.statSync(path.join(root,folder,f)).isFile())fs.copyFileSync(path.join(root,folder,f),path.join(staging,label+'-'+f));
 fs.writeFileSync(path.join(staging,'SOURCE.txt'),'Local experimental test only. Corresponding pinned source: upstreams.json and source/. Build transformations: tools/prepare-cstrike.mjs, tools/configure-cstrike.mjs and native/cstrike/. Full prepared sources/debug ELF/map/logs: '+manifest.debugDirectory+'\nBuild command: tools/build-cstrike.ps1\nPer-file upstream notices remain in the source snapshots. Do not redistribute private game-data.\n');
-if(hash(fs.readFileSync(path.join(app,'cz3ds.3dsx')))!==manifest.outputSha256)throw Error('Staged executable differs');
+if(hash(fs.readFileSync(path.join(app,'cs3ds.3dsx')))!==manifest.outputSha256)throw Error('Staged executable differs');
+if(process.argv.includes('--release')) {
+ if(!menuArtArg || !wallpaperArg || !generatedNavigation)throw Error('A release needs --menu-art, --wallpaper and --generated-nav');
+ // The folder a player downloads: everything except their own Counter-Strike files.
+ const version=/CZ_RELEASE_VERSION "([^"]+)"/.exec(fs.readFileSync('native/cstrike/cz_update_version.h','utf8'))[1];
+ const release=path.join(staging,'release','CS-3DS-Edition-'+version);
+ fs.cpSync(path.join(staging,'sd-card'),release,{recursive:true});
+ fs.mkdirSync(path.join(release,'3ds/cs3ds/runtime/valve'),{recursive:true});
+ fs.writeFileSync(path.join(release,'3ds/cs3ds/runtime/PUT valve AND cstrike HERE.txt'),
+  'Copy the valve and cstrike folders from your own Half-Life install into this folder.\r\nIf asked about the cstrike folder, choose to merge.\r\n');
+ fs.writeFileSync(path.join(release,'HOW TO INSTALL.txt'),
+  fs.readFileSync('native/cstrike/HOW_TO_INSTALL.txt','utf8').replaceAll('\r\n','\n').replaceAll('{version}',version).replaceAll('\n','\r\n'));
+ for(const f of fs.readdirSync(staging))if(/^(engine|client|server)-(COPYING|LICENSE)/i.test(f))fs.copyFileSync(path.join(staging,f),path.join(release,f));
+}
 const destination=path.join(project,'dist','cstrike-'+stamp);
 if(!destination.startsWith(path.join(project,'dist')+path.sep)||!staging.startsWith(path.join(project,'build')+path.sep))throw Error('Delivery move outside project roots');
 fs.renameSync(staging,destination);console.log('Published CS candidate: '+destination);console.log('Data addition: '+manifest.gameDataMiB.toFixed(1)+' MiB. Executable SHA256 '+manifest.outputSha256);

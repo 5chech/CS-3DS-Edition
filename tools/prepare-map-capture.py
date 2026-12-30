@@ -88,7 +88,7 @@ static void CZCaptureView(void)
     VectorCopy(pose+3,cl.refdef.viewangles);
     cl.refdef.nextView=0;
     if (++czCaptureFrame % 5 == 0 && czCaptureFrame <= czCapturePlan[index].count*5) {
-        snprintf(czCapturePath,sizeof(czCapturePath),"sdmc:/3ds/cz3ds/shots/%s-%d.raw",clgame.mapname,shot+1);
+        snprintf(czCapturePath,sizeof(czCapturePath),"sdmc:/3ds/cs3ds/shots/%s-%d.raw",clgame.mapname,shot+1);
         if (czCaptureFrame == czCapturePlan[index].count*5) {
             const int maps=sizeof(czCapturePlan)/sizeof(czCapturePlan[0]);
             Cbuf_AddText(index+1 < maps ?

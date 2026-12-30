@@ -9,7 +9,7 @@ if (-not $buildPath.StartsWith($expectedParent, [System.StringComparison]::Ordin
     throw 'Only a successful build under this project dist directory can be packaged.'
 }
 $manifestPath = Join-Path $buildPath 'manifest.json'
-$binaryPath = Join-Path $buildPath 'cz3ds-probe.3dsx'
+$binaryPath = Join-Path $buildPath 'cs3ds-probe.3dsx'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $binaryHash = (Get-FileHash -LiteralPath $binaryPath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($binaryHash -ne $manifest.outputSha256) { throw 'Binary does not match its successful build manifest.' }
@@ -21,17 +21,17 @@ try {
     }
 } finally { $stream.Dispose() }
 $staging = Join-Path $buildPath 'sd-card'
-$archive = Join-Path $buildPath 'cz3ds-probe-0001.zip'
+$archive = Join-Path $buildPath 'cs3ds-probe-0001.zip'
 if (Test-Path -LiteralPath $archive) { throw 'Package already exists; preserve it and use a fresh build.' }
 if (Test-Path -LiteralPath $staging) {
-    $deployed = Join-Path $staging '3ds\cz3ds\cz3ds.3dsx'
+    $deployed = Join-Path $staging '3ds\cs3ds\cs3ds.3dsx'
     if (-not (Test-Path -LiteralPath $deployed) -or (Get-FileHash -LiteralPath $deployed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $binaryHash) {
         throw 'Existing deployment staging does not match this build.'
     }
 }
-$appDirectory = Join-Path $staging '3ds\cz3ds'
+$appDirectory = Join-Path $staging '3ds\cs3ds'
 New-Item -ItemType Directory -Path $appDirectory -Force | Out-Null
-Copy-Item -LiteralPath $binaryPath -Destination (Join-Path $appDirectory 'cz3ds.3dsx')
+Copy-Item -LiteralPath $binaryPath -Destination (Join-Path $appDirectory 'cs3ds.3dsx')
 Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $staging 'BUILD.json')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\HARDWARE_TEST.md') -Destination (Join-Path $staging 'TESTING.md')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\PROBE_NOTICES.txt') -Destination (Join-Path $staging 'NOTICES.txt')

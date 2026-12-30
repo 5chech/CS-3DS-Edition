@@ -134,7 +134,7 @@ put(off,1)
 call('Cmd_TokenizeString',text('connect 48 27005 1 "\\name\\Old client" 0 "\\cz\\cs-0018"'))
 probes.clear()
 invoke('SV_DirectConnect',*words('192.168.1.20'))
-assert any('Incompatible CZ3DS' in p[0] for p in probes),probes
+assert any('Incompatible CS3DS' in p[0] for p in probes),probes
 print('PASS: LAN IPv4 validation, source/map identity, bot/map bounds, nonce and address filtering, mismatch rejection and matching join')
 
 # Auto-join is opt-in and remains behind nonce/identity/open-host preflight.

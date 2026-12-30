@@ -40,7 +40,7 @@ if (!$emu.StartsWith($buildRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 
 & (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $emu
 $timingConfig=Join-Path $emu 'user/config/qt-config.ini'
 $priorTiming=[IO.File]::ReadAllBytes($timingConfig)
-$sd = Join-Path $emu 'user/sdmc/3ds/cz3ds'
+$sd = Join-Path $emu 'user/sdmc/3ds/cs3ds'
 $cfgDir = Join-Path $sd 'runtime/cstrike/userconfig.d'
 $packed = Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/pak0.pak') -PathType Leaf
 $loose = (Test-Path -LiteralPath (Join-Path $sd 'runtime/cstrike/delta.lst') -PathType Leaf) -and

@@ -8,7 +8,7 @@ emu,prep=(pathlib.Path(a).resolve() for a in sys.argv[1:3]); m=sys.argv[3]; out=
 opt={'cpu':'100','speed':'100','seconds':'70','shots':'0','slider':'0','cfg':'','play':'','gpu':'0','mixer':'0'}; flags={}
 for a in sys.argv[5:]:
     k,_,v=a.partition('='); (opt if k in opt else flags)[k]=v
-sd=emu/'user/sdmc/3ds/cz3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'
+sd=emu/'user/sdmc/3ds/cs3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'
 flag=sd/'runtime/cstrike/cz-test-mode.flag'; shots=sd/'shots'; shots.mkdir(exist_ok=True); [f.unlink() for f in shots.iterdir()]
 script.parent.mkdir(exist_ok=True); saved=config.read_bytes(); text=saved.decode('utf-8','replace')
 for k,v in(('use_gdbstub','false'),('frame_limit',opt['speed']),('cpu_clock_percentage',opt['cpu']),('render_3d','1' if opt['slider']!='0' else '0'),('factor_3d',opt['slider']),('simulate_3ds_gpu_timings','true' if opt['gpu']=='1' else 'false')):
@@ -19,7 +19,7 @@ try:
     if opt['mixer']!='0': mixer.touch()
     for k,v in flags.items(): (shots/(k+'.on')).write_text(v.replace(';','\n').replace(',',' '))
     script.write_text('\n'.join(['wait','wait','fps_max 60','set cz_lan_match 0','set cz_test_match 1','set cz_bot_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"','alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1;cz_settle;cz_settle;'+opt['play']+'"','maxplayers 10;latch;set cz_bot_count 9;set cz_fill_bots 1;set cz_team_target 5',f"set cz_stereo {int(opt['slider']!='0')}",*opt['cfg'].split(';'),f'map {m}','']))
-    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cz3ds.3dsx')],cwd=emu)
+    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cs3ds.3dsx')],cwd=emu)
     while time.time()-begin<float(opt['seconds'])+90 and e.poll() is None:
         logs=[p for p in sd.glob('engine-*-0.log') if p.name not in old]; body=logs[0].read_text(errors='replace') if logs else ''
         if t0 is None and re.search('phase=(bench_ready|sight)',body): t0=time.time()

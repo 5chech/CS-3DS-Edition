@@ -1,5 +1,5 @@
 """screen-hook.py <prepared tree>: throwaway. Once a second, what both screens show (and the right eye, if the
-top one is in 3D) goes to sdmc:/3ds/cz3ds/shots/screen-<second>-{top,right,bottom}.raw. Also works in menus and
+top one is in 3D) goes to sdmc:/3ds/cs3ds/shots/screen-<second>-{top,right,bottom}.raw. Also works in menus and
 while loading, as long as frames are run. screens.py makes a sheet of them."""
 import sys,pathlib
 p=pathlib.Path(sys.argv[1])/'Xash3DS/engine/common/host.c'; s=p.read_text(encoding='latin1'); a='void Host_Frame( float time )\n{\n'
@@ -25,7 +25,7 @@ s=s.replace(a,'''static void CZScreens( void )
 		if( !from || ( i == 1 && !( e->format & 0x20 )) || ( e->format & 7 ) != 2 ) continue;
 		GSPGPU_InvalidateDataCache( from, size );
 		memcpy( copy, from, size );
-		snprintf( name, sizeof( name ), "sdmc:/3ds/cz3ds/shots/screen-%03d-%s.raw", n, names[i] );
+		snprintf( name, sizeof( name ), "sdmc:/3ds/cs3ds/shots/screen-%03d-%s.raw", n, names[i] );
 		if(( f = fopen( name, "wb" ))) { fwrite( copy, 1, size, f ); fclose( f ); }
 	}
 	n++;

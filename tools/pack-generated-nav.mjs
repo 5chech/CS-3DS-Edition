@@ -34,7 +34,7 @@ for (const name of names.sort()) {
 
 fs.mkdirSync(path.resolve('build'),{recursive:true});
 const stage = fs.mkdtempSync(path.resolve('build/generated-nav-'));
-const pakPath = path.join(stage,'cz-generated-nav.pak');
+const pakPath = path.join(stage,'cs-generated-nav.pak');
 const written = writePak(files,pakPath);
 const verified = verifyPak(pakPath);
 if (verified.length !== written.length || verified.some((entry,i) =>

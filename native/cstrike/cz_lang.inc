@@ -138,7 +138,8 @@ static int CZText_Columns(unsigned code, int narrow, uint16_t columns[8])
     const ConsoleFont *font=&consoleGetDefault()->font;
     uint8_t rows[11]={0};
     unsigned letter=code;
-    if (code>=128) {
+    if (code==0xa3) letter=0x9c;
+    else if (code>=128) {
         int low=0, high=(int)(sizeof(czGlyphs)/sizeof(czGlyphs[0]))-1;
         letter=0;
         while (low<=high) {

@@ -55,6 +55,13 @@ static int CZInput_Press( uint32_t button, int ordinary )
 {
 	int key = CZCS_InputKey( CZInput_Of( button ));
 
+	// Watching after a death: A and X would change the view, which is not right yet; L and R do it.
+	if( button == KEY_A || button == KEY_X )
+	{
+		extern int czcs_client_CZCS_Watching( void );	// the build prefixes the client's names
+		if( czcs_client_CZCS_Watching()) return -1;
+	}
+
 	if( czUseButton == button ) czUseButton = 0;
 	if( key == CZ_KEY_DEFAULT ) return ordinary;
 	if( key == CZ_KEY_USE )

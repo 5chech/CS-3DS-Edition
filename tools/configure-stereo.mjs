@@ -168,6 +168,6 @@ double pglGpuSeconds(void) { return (double)gpuTicks / SYSCLOCK_ARM11; }
   // Pictures of the menu are the same for both eyes.
   const wallpaper = 'Xash3DS/engine/platform/ctr/cz_wallpaper.inc', text = read(wallpaper);
   const lines = text.split('\n').flatMap(line => /^\s*uint16_t \*p ?= ?\(uint16_t\*\)gfxGetFramebuffer\(GFX_TOP,/.test(line) ? [line.match(/^\s*/)[0] + 'gfxSet3D(false);', line] : [line]);
-  if (lines.length !== text.split('\n').length + 3) throw Error('Check the pictures of the top screen');
+  if (lines.length !== text.split('\n').length + 4) throw Error('Check the pictures of the top screen');
   fs.writeFileSync(path.join(root, wallpaper), lines.join('\n'));
 }

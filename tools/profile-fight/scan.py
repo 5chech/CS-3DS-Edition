@@ -4,7 +4,7 @@ bots stopped. Prints the slowest views. Emulator times: they compare views and b
 import sys,time,re,pathlib,subprocess
 emu,prep=(pathlib.Path(a).resolve() for a in sys.argv[1:3]); m,out=sys.argv[3:5]
 opt=dict(a.split('=') for a in sys.argv[5:]); cpu=opt.get('cpu','33'); limit=float(opt.get('seconds','110'))
-sd=emu/'user/sdmc/3ds/cz3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'
+sd=emu/'user/sdmc/3ds/cs3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'
 flag=sd/'runtime/cstrike/cz-test-mode.flag'; shots=sd/'shots'; shots.mkdir(exist_ok=True); [f.unlink() for f in shots.iterdir()]
 script.parent.mkdir(exist_ok=True); saved=config.read_bytes(); text=saved.decode('utf-8','replace')
 for k,v in(('use_gdbstub','false'),('frame_limit','100'),('cpu_clock_percentage',cpu)):
@@ -13,7 +13,7 @@ made=not flag.exists(); e=None; t0=time.time(); old={p.name for p in sd.glob('en
 try:
     config.write_bytes(text.encode()); flag.touch(); (shots/'scan.on').touch()
     script.write_text('\n'.join(['wait','wait','fps_max 60','set cz_lan_match 0','set cz_test_match 1','set cz_bot_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"','alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1"','maxplayers 10;latch;set cz_bot_count 9;set cz_fill_bots 1;set cz_team_target 5',f'map {m}','']))
-    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cz3ds.3dsx')],cwd=emu)
+    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cs3ds.3dsx')],cwd=emu)
     while time.time()-t0<limit and e.poll() is None:
         logs=[p for p in sd.glob('engine-*-0.log') if p.name not in old]
         body=logs[0].read_text(errors='replace') if logs else ''

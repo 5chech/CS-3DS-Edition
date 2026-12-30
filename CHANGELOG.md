@@ -1,6 +1,16 @@
 # Changelog
 
-Only selected beta milestones are listed. The Git history retains source changes between them.
+Only selected milestones are listed. The Git history retains source changes between them.
+
+## 1.0.0
+
+First full release.
+
+- Added a Setup screen for missing files, with links to the guide and help.
+- Added friendly fire and bomb options; bots no longer hurt teammates by accident.
+- Added an installable CIA alongside the Homebrew Launcher version.
+- Renamed to CS 3DS Edition, with new artwork and more languages.
+- Other fixes and small quality-of-life changes.
 
 ## 0.31.0-beta — 28 December 2026
 

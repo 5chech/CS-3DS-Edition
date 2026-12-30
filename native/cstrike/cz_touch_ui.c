@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include "cz_touch_ui.h"
 #include "cz_controls.h"
-#include "cz3ds_diag.h"
+#include "cs3ds_diag.h"
 #include "cz_memory_diag.h"
 #include "cz_lan.h"
 #include "cz_report.h"
@@ -67,6 +67,9 @@ static int WelcomeTouring(void);
 static int WelcomeCanGoBack(void);
 static const char *CZLang_Text(const char *english);
 static void WelcomeAskPack(void);
+static void WelcomeRemindPack(void);
+static void LanguageHintStep(int from);
+int CZPacks_Ready(void);
 static void WelcomeTick(void);
 static int WelcomeLiveTabs(int *x, int *width);
 static void DrawWelcome(uint16_t *p);
@@ -164,6 +167,11 @@ void CZUI_SetContext(int context)
         Cvar_FindVar("cz_welcomed") && !FS_FileExists("cz-test-mode.flag",true)) {
         welcomeChecked=1; // once a start: after a reset they come with the next one
         if (!Cvar_VariableInteger("cz_welcomed")) WelcomeStart();
+        else {
+            // A map in Recent means a match has been played, in an earlier run.
+            if (Cvar_VariableString("cz_recent_maps")[0]) LanguageHintStep(0);
+            if (!CZPacks_Ready() && !Cvar_VariableInteger("cz_pack_ask_off")) WelcomeRemindPack();
+        }
     }
 }
 int CZUI_Gameplay(void) { return gameplay; }
@@ -619,7 +627,7 @@ void CZUI_Draw(uint16_t *p, int keyboard)
     } else if (!keyboard && page == PAGE_QUIT) {
         Heading(p,"Leave match",1);
         Button(p,12,51,296,42,"Return to main menu",1,frontFocusVisible && quitFocus==0);
-        Button(p,12,105,296,42,"Exit to Homebrew Launcher",1,frontFocusVisible && quitFocus==1);
+        Button(p,12,105,296,42,"Exit game",1,frontFocusVisible && quitFocus==1);
         Button(p,12,159,296,42,"Cancel",1,frontFocusVisible && quitFocus==2);
     } else if (!keyboard && page==PAGE_WELCOME) {
         if (loading[0]) DrawLoading(p); // the one-time setup, started from here
@@ -840,6 +848,7 @@ void CZUI_Intermission(int active) {
  if(active && !wasActive)CZUI_Wake();
  wasActive=active;
 }
+#include "cz_setup_screen.inc"
 #include "cz_ui_anim.inc"
 
 void CZUI_Present(int keyboard,int shift) {

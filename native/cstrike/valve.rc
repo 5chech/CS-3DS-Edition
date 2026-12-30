@@ -1,4 +1,4 @@
 // Baseline defaults only; original Steam configuration is never edited.
 exec default.cfg
-exec cz3ds.cfg
+exec cs3ds.cfg
 stuffcmds

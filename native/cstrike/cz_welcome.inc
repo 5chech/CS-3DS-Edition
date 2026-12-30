@@ -10,11 +10,12 @@ extern int CZPacks_Make(void);
 enum { WEL_LANGUAGE, WEL_HELLO, WEL_PACK, WEL_NAME, WEL_GUIDE,
     WEL_PLAY, WEL_WIFI, WEL_BUTTONS, WEL_INGAME, WEL_CONTROLS, WEL_AUTOBUY, WEL_UPDATES, WEL_DONE };
 enum { WEL_ACT_LANGUAGE, WEL_ACT_TAB, WEL_ACT_NEXT, WEL_ACT_YES, WEL_ACT_NOT_NOW, WEL_ACT_NAME,
-    WEL_ACT_SHOW, WEL_ACT_NO_THANKS, WEL_ACT_TAP };
+    WEL_ACT_SHOW, WEL_ACT_NO_THANKS, WEL_ACT_TAP, WEL_ACT_DONT_ASK };
 enum { SCENE_NONE, SCENE_TEAM, SCENE_PLAY };
 
 static int welcomeRunning, welcomeStep, welcomeFocus, welcomePicked, welcomeTabFrom;
 static int welcomePackOnly, welcomeWantsPack, welcomePacking, welcomeClosing;
+static int welcomeReminder, welcomeDontAsk;	// the question alone, at a later start
 static double welcomeSince, welcomeTabSince, welcomePickedSince, welcomeClosedSince, welcomeDrawn;
 /* The lower screen under the tour, plain and dimmed, drawn once per step. */
 static uint16_t *welcomeBase, *welcomeDim;
@@ -86,8 +87,36 @@ static void WelcomeAskPack(void)
     WelcomeGo(WEL_PACK);
 }
 
+/* The same question at a later start, over the main menu, for who put it off. */
+static void WelcomeRemindPack(void)
+{
+    WelcomeAskPack();
+    welcomeReminder=1;
+    welcomeDontAsk=0;
+}
+
+static void WelcomeEndReminder(void)
+{
+    welcomeReminder=welcomePackOnly=welcomeRunning=0;	// welcomeClosing stays: no second slide into the menu
+    welcomeStep=WEL_DONE;
+    WelcomeFree();
+    wallTopPage=-1;
+    frontFocusVisible=0;
+    FrontPage(PAGE_MAIN);
+}
+
+/* Answered: keep the tick, then let the question fade into the menu. */
+static void WelcomeAnswerReminder(void)
+{
+    if (welcomeDontAsk) { Cvar_SetFloat("cz_pack_ask_off",1); Host_WriteConfig(); }
+    welcomeClosing=1;
+    welcomeClosedSince=Sys_DoubleTime();
+    dirty=1;
+}
+
 static void WelcomeFinish(void)
 {
+    if (welcomeReminder) { WelcomeEndReminder(); return; }
     welcomeRunning=0;
     welcomeStep=WEL_DONE;
     WelcomeFree();
@@ -100,6 +129,7 @@ static void WelcomeFinish(void)
 
 static void WelcomeAfterPack(void)
 {
+    if (welcomeReminder) { WelcomeAnswerReminder(); return; }
     if (!welcomePackOnly) { WelcomeGo(WEL_NAME); return; }
     welcomePackOnly=welcomeRunning=0;
     settingsFocus=0;
@@ -191,6 +221,12 @@ static int WelcomeCards(FrontCard *cards)
     case WEL_PACK: {
         int yes, later;
         WelcomePackPlaces(NULL,&yes,&later);
+        if (welcomeReminder) {
+            WEL_CARD(12,120,144,36,WEL_ACT_YES,0,"Yes");
+            WEL_CARD(164,120,144,36,WEL_ACT_NOT_NOW,0,"Maybe later");
+            WEL_CARD(70,188,180,24,WEL_ACT_DONT_ASK,0,"Don't show again");
+            break;
+        }
         WEL_CARD(12,yes,296,34,WEL_ACT_YES,0,"Yes, do it now");
         WEL_CARD(12,later,296,28,WEL_ACT_NOT_NOW,0,"Not now");
         break;
@@ -216,7 +252,9 @@ static int WelcomeCards(FrontCard *cards)
 
 static void WelcomeActivate(const FrontCard *c)
 {
+    if (welcomeReminder && welcomeClosing) return;	// answered, and fading away
     switch (c->action) {
+    case WEL_ACT_DONT_ASK: welcomeDontAsk=!welcomeDontAsk; break;
     case WEL_ACT_LANGUAGE:
         CZCS_SetLanguage(czLanguageCode[c->value]);
         CZLang_Set(czLanguageCode[c->value]);
@@ -447,6 +485,9 @@ static void DrawWelcome(uint16_t *p)
         LargeLabel(p,12,54,"Hi there.",PAPER);
         const int y=WelcomeText(p,12,90,296,"A few quick choices before you play.",PAPER)+6;
         WelcomeText(p,12,y,296,"You can change them later in Settings.",DIM);
+    } else if (welcomeStep==WEL_PACK && welcomeReminder) {
+        const int y=WelcomeText(p,12,52,296,"Pack your sounds and models?",PAPER)+4;
+        WelcomeText(p,12,y,296,"Saves about 5 to 10 seconds per map.",DIM);
     } else if (welcomeStep==WEL_PACK) {
         int yes, later;
         WelcomePackPlaces(p,&yes,&later);
@@ -473,11 +514,28 @@ static void DrawWelcome(uint16_t *p)
             if (width<=c->w-8) LargeLabel(p,c->x+(c->w-width)/2,c->y+12,c->label,AMBER);
             else WelcomeButton(p,c,focused,0);
             WelcomeOutline(p,c->x-2,c->y-2,c->w+4,c->h+4,WelcomePulse());
+        } else if (c->action==WEL_ACT_DONT_ASK) {	// a small box to tick, and its words
+            const int width=18+TextWidthIn(c->label,c->w-24);
+            const int left=c->x+(c->w-width)/2;
+            const uint16_t edge=focused ? AMBER : BRASS;
+            Frame(p,left,c->y+6,12,12,PANEL,edge,edge);
+            if (welcomeDontAsk) Rect(p,left+3,c->y+9,6,6,AMBER);
+            FitLabel(p,left+18,c->y+8,c->w-24,c->label,focused ? PAPER : DIM);
         } else if (c->action==WEL_ACT_NO_THANKS) {
             const int width=TextWidthIn(c->label,c->w);
             FitLabel(p,c->x+(c->w-width)/2,c->y+8,c->w,c->label,focused ? PAPER : DIM);
         } else WelcomeButton(p,c,focused,(c->action==WEL_ACT_TAB && c->value==languagePage) ||
             (c->action==WEL_ACT_LANGUAGE && welcomePicked && c->value==czLanguage));
+    }
+    if (welcomeReminder && welcomeClosing) {
+        if (!welcomeBase) welcomeBase=malloc(320*240*sizeof(*p));
+        if (welcomeBase) {
+            page=PAGE_MAIN;
+            DrawFront(welcomeBase);
+            page=PAGE_WELCOME;
+            const int alpha=(int)(TOAST_UNIT*WelcomeEase(welcomeClosedSince,0.35));
+            for (int i=0;i<320*240;++i) p[i]=MixToastColor(p[i],welcomeBase[i],alpha);
+        }
     }
 }
 
@@ -487,11 +545,13 @@ int CZUI_FinishLaterHit(int x, int y) { return x>=czFinishX && x<310 && y>=3 && 
 
 static void DrawFinishLater(uint16_t *p)
 {
-    int width=TextWidthIn("Finish later",150)+14;
-    if (width<96) width=96;
+    int width=TextWidthIn(welcomePackOnly ? "Back" : "Finish later",150)+14;
+    if (width<(welcomePackOnly ? 56 : 96)) width=welcomePackOnly ? 56 : 96;
     czFinishX=310-width;
+    // Asked from Settings or at a start, there is somewhere to go back to.
+    const char *label=welcomePackOnly ? "Back" : "Finish later";
     Frame(p,czFinishX,5,width,22,PANEL,BRASS,BRASS);
-    FitLabel(p,czFinishX+(width-TextWidthIn("Finish later",width-6))/2,12,width-6,"Finish later",AMBER);
+    FitLabel(p,czFinishX+(width-TextWidthIn(label,width-6))/2,12,width-6,label,AMBER);
 }
 
 /* ---- The top screen during the tour ---- */
@@ -648,9 +708,23 @@ static void WelcomeTick(void)
         dirty=1;
 }
 
+static double hintDrawn;
+
+/* Once a frame: keeps the dot or the outline breathing while one is on screen. */
+static void LanguageHintTick(void)
+{
+    if (!CZCS_Animations() || loading[0] || gameplay) return;
+    const int hint=LanguageHint();
+    if (!((page==PAGE_MAIN && hint==1) || (page==PAGE_DISPLAY && hint==2) ||
+          (page==PAGE_LANGUAGE && translateOutline))) return;
+    const double now=Sys_DoubleTime();
+    if (now-hintDrawn>=0.031) { hintDrawn=now; dirty=1; }
+}
+
 /* Once a frame of the menu. Returns 1 while loading ahead should wait: before the tour starts. */
 int CZUI_WelcomeFrame(void)
 {
+    LanguageHintTick();
     if (!welcomeRunning) return 0;
     if (welcomeWantsPack) {
         welcomeWantsPack=0;

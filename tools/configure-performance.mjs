@@ -2447,7 +2447,7 @@ static void CZStudio_BoneLight( void )
    match runs, so the first radio call no longer stops the picture. */
 export function configureVoices(root, edit) {
   fs.copyFileSync('native/cstrike/cz_sound_ahead.inc', path.join(root, 'Xash3DS/engine/platform/ctr/cz_sound_ahead.inc'));
-  edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c', '#include "cz_audio_cache.inc"\n', '#include "cz_audio_cache.inc"\n#include "cz_sound_ahead.inc"\n');
+  edit('Xash3DS/engine/platform/ctr/cs3ds_diag.c', '#include "cz_audio_cache.inc"\n', '#include "cz_audio_cache.inc"\n#include "cz_sound_ahead.inc"\n');
   edit('Xash3DS/engine/common/filesystem.c', `file_t *FS_OpenPackedFile( pack_t *pack, int pack_ind )
 {`, `file_t *FS_OpenPackedFile( pack_t *pack, int pack_ind );
 
@@ -3016,7 +3016,7 @@ export function configurePreload(root, edit) {
   for (const name of ['cz_preload.inc', 'cz_preload_menu.inc', 'cz_preload_files.inc'])
     fs.copyFileSync('native/cstrike/' + name, path.join(root, 'Xash3DS/engine/platform/ctr', name));
   const files = 'Xash3DS/engine/common/filesystem.c', load = 'Xash3DS/engine/client/s_load.c', server = 'Xash3DS/engine/server/sv_init.c';
-  edit('Xash3DS/engine/platform/ctr/cz3ds_diag.c', '#include "cz_sound_ahead.inc"\n', '#include "cz_sound_ahead.inc"\n#include "cz_preload.inc"\n');
+  edit('Xash3DS/engine/platform/ctr/cs3ds_diag.c', '#include "cz_sound_ahead.inc"\n', '#include "cz_sound_ahead.inc"\n#include "cz_preload.inc"\n');
 
   // A name with no extension may be a lump in any texture pack, so looking for one opened all 27
   // in a single frame. Looking ahead must not: the menu opens them one a frame instead.
@@ -3712,7 +3712,7 @@ export function configureStart(root) {
   };
   for (const name of ['cz_names.inc', 'cz_save.inc'])
     fs.copyFileSync('native/cstrike/' + name, path.join(root, 'Xash3DS/engine/platform/ctr', name));
-  const files = 'Xash3DS/engine/common/filesystem.c', diag = 'Xash3DS/engine/platform/ctr/cz3ds_diag.c';
+  const files = 'Xash3DS/engine/common/filesystem.c', diag = 'Xash3DS/engine/platform/ctr/cs3ds_diag.c';
   const host = 'Xash3DS/engine/common/host.c', config = 'Xash3DS/engine/common/con_utils.c';
 
   // --- Map load: work that grew with the square of the map ------------------
@@ -3866,10 +3866,10 @@ int CZPack_Handle(const char *path)
 #include "cz_audio_cache.inc"
 `);
   // The log file can be made straight away unless its folder is missing. The name holds the time.
-  edit(diag, '    if (!make_dir("sdmc:/3ds") || !make_dir("sdmc:/3ds/cz3ds"))\n        return stop_before_engine("Cannot create SD log directory.");\n    if (!phase_log) for (unsigned i=0;i<100;i++) {\n        char file[160]; struct stat info;\n', '    if (!phase_log) for (unsigned i=0;i<2;i++) {\n        char file[160];\n');
-  edit(diag, '        if (stat(file,&info)==0) continue;\n        if (errno!=ENOENT) break;\n        phase_log=fopen(file,"w");\n', '        phase_log=fopen(file,"w");\n        if (!phase_log && !i) {\n            if (!make_dir("sdmc:/3ds") || !make_dir("sdmc:/3ds/cz3ds")) return stop_before_engine("Cannot create SD log directory.");\n            continue;\n        }\n');
+  edit(diag, '    if (!make_dir("sdmc:/3ds") || !make_dir("sdmc:/3ds/cs3ds"))\n        return stop_before_engine("Cannot create SD log directory.");\n    if (!phase_log) for (unsigned i=0;i<100;i++) {\n        char file[160]; struct stat info;\n', '    if (!phase_log) for (unsigned i=0;i<2;i++) {\n        char file[160];\n');
+  edit(diag, '        if (stat(file,&info)==0) continue;\n        if (errno!=ENOENT) break;\n        phase_log=fopen(file,"w");\n', '        phase_log=fopen(file,"w");\n        if (!phase_log && !i) {\n            if (!make_dir("sdmc:/3ds") || !make_dir("sdmc:/3ds/cs3ds")) return stop_before_engine("Cannot create SD log directory.");\n            continue;\n        }\n');
   // Both flags are in cstrike/, which is listed anyway. The folder of the logs grows with every start.
-  edit(diag, 'verboseLog=readable(CZ_RUNTIME_ROOT "/cstrike/cz-test-mode.flag") || readable("sdmc:/3ds/cz3ds/cz-verbose-log.flag");', 'verboseLog=present(CZ_RUNTIME_ROOT "/cstrike/cz-test-mode.flag") || present(CZ_RUNTIME_ROOT "/cstrike/cz-verbose-log.flag");');
+  edit(diag, 'verboseLog=readable(CZ_RUNTIME_ROOT "/cstrike/cz-test-mode.flag") || readable("sdmc:/3ds/cs3ds/cz-verbose-log.flag");', 'verboseLog=present(CZ_RUNTIME_ROOT "/cstrike/cz-test-mode.flag") || present(CZ_RUNTIME_ROOT "/cstrike/cz-verbose-log.flag");');
   edit(diag, '    if (!make_dir(CZ_RUNTIME_ROOT) ||', '    if (CZNames_Kind(CZ_RUNTIME_ROOT "/valve/save")!=2 && (!make_dir(CZ_RUNTIME_ROOT) ||');
   edit(diag, '!make_dir(CZ_RUNTIME_ROOT "/valve/save"))\n', '!make_dir(CZ_RUNTIME_ROOT "/valve/save")))\n');
   edit(diag, 'cstrikePacked=readable(', 'cstrikePacked=present(');

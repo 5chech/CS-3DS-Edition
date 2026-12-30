@@ -12,7 +12,7 @@ PGO=""
 NATIVE_PGO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pgo"
 HERE="$(cygpath -m "$PWD")"; HERE="${HERE%%/*}" # the build drive, such as S:
 case "${CZ_PGO:-use}" in
- generate) PGO="-fprofile-generate=sdmc:/3ds/cz3ds/pgo -fprofile-prefix-path=$HERE -fprofile-exclude-files=host.c -fno-profile-values -DCZ_PGO_GENERATE" ;;
+ generate) PGO="-fprofile-generate=sdmc:/3ds/cs3ds/pgo -fprofile-prefix-path=$HERE -fprofile-exclude-files=host.c -fno-profile-values -DCZ_PGO_GENERATE" ;;
   # Loop and code copying stay off: they grew the program and lost the gain on the old 3DS's
   # 16 KB code cache (cache model, 27 December 2026).
  use) if [ -d "$NATIVE_PGO" ]; then
@@ -51,7 +51,7 @@ cp regamelite/dlls/libserver.a Xash3DS/lib/
 cp Xash3DS/mainui_3ds/libmainui.a Xash3DS/lib/
 "$CZ_NODE" "$CZ_NAMESPACE"
 # Rebuild launcher metadata when build-time title options change.
-rm -f -- Xash3DS/cz3ds.smdh
-run_make engine Xash3DS "CZ_HTTPS_PORTLIBS=$ROOT/cz-https-portlibs" TARGET=cz3ds "APP_TITLE=Counter-Strike 3DS EDITION" "APP_DESCRIPTION=Counter-Strike for Nintendo 3DS" "$OLDC" "$OLDCXX"
+rm -f -- Xash3DS/cs3ds.smdh
+run_make engine Xash3DS "CZ_HTTPS_PORTLIBS=$ROOT/cz-https-portlibs" TARGET=cs3ds "APP_TITLE=CS 3DS Edition" "APP_DESCRIPTION=Counter-Strike 1.6 for New 3DS. github.com/5chech/CS-3DS-Edition" APP_AUTHOR=5chech "$OLDC" "$OLDCXX"
 echo "CS executable compiled; ABI and asset checks still required."
 

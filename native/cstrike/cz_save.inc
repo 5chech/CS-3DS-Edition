@@ -1,6 +1,6 @@
 /* Saves settings files on a thread of its own. Saving config.cfg took 275 small writes and seven
    changes to its folder while a map loaded or a menu waited. The text is now put together in memory,
-   and one that matches the file on the card is not written at all. Included by cz3ds_diag.c.
+   and one that matches the file on the card is not written at all. Included by cs3ds_diag.c.
    libctru's stdio shares path buffers between threads, so this uses the file service itself. */
 
 enum { SAVE_IDLE, SAVE_WAITING, SAVE_WRITING, SAVE_JOBS = 4 };

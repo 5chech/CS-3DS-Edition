@@ -6,10 +6,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <GL/picaGL.h>
-#include "cz3ds_diag.h"
+#include "cs3ds_diag.h"
 #include "cz_build_id.h"
 static FILE *phase_log;
-static char console_path[160] = "sdmc:/3ds/cz3ds/engine-console.log";
+static char console_path[160] = "sdmc:/3ds/cs3ds/engine-console.log";
 static int graphics_ready, pica_ready;
 static u64 last_tick;
 extern u32 __ctru_heap_size, __ctru_linear_heap_size;
@@ -42,9 +42,9 @@ static int stop_before_engine(const char *message)
     CZDiag_Log("phase=preflight_failed message=%s", message);
     gfxInitDefault();
     consoleInit(GFX_TOP,NULL);
-    printf("CZ3DS engine baseline\n%s\n\n%s\n\n",CZ_ENGINE_BUILD_ID,message);
-    printf("Game data location:\n/3ds/cz3ds/runtime/valve/\n\n");
-    printf("Phase logs: /3ds/cz3ds/engine-*.log\n\nSTART: exit\n");
+    printf("CS 3DS Edition\n%s\n\n%s\n\n",CZ_ENGINE_BUILD_ID,message);
+    printf("Game data location:\n/3ds/cs3ds/runtime/valve/\n\n");
+    printf("Phase logs: /3ds/cs3ds/engine-*.log\n\nSTART: exit\n");
     while (aptMainLoop()) {
         hidScanInput();
         if (hidKeysDown()&KEY_START) break;
@@ -57,16 +57,16 @@ static int stop_before_engine(const char *message)
 }
 int CZDiag_Begin(void)
 {
-    if (!make_dir("sdmc:/3ds") || !make_dir("sdmc:/3ds/cz3ds"))
+    if (!make_dir("sdmc:/3ds") || !make_dir("sdmc:/3ds/cs3ds"))
         return stop_before_engine("Cannot create SD log directory.");
     if (!phase_log) for (unsigned i=0;i<100;i++) {
         char file[160]; struct stat info;
         unsigned long long stamp=(unsigned long long)osGetTime();
-        snprintf(file,sizeof(file),"sdmc:/3ds/cz3ds/engine-%llu-%u.log",stamp,i);
+        snprintf(file,sizeof(file),"sdmc:/3ds/cs3ds/engine-%llu-%u.log",stamp,i);
         if (stat(file,&info)==0) continue;
         if (errno!=ENOENT) break;
         phase_log=fopen(file,"w");
-        snprintf(console_path,sizeof(console_path),"sdmc:/3ds/cz3ds/engine-%llu-%u-console.log",stamp,i);
+        snprintf(console_path,sizeof(console_path),"sdmc:/3ds/cs3ds/engine-%llu-%u-console.log",stamp,i);
         break;
     }
     CZDiag_Log("phase=main_enter build=%s data_root=%s",CZ_ENGINE_BUILD_ID,CZ_RUNTIME_ROOT);

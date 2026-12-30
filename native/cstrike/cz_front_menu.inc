@@ -99,8 +99,36 @@ static int IsFrontPage(void)
          page == PAGE_SETUP || page == PAGE_EXIT_APP || page == PAGE_PLAYER_LIMIT);
 }
 
+/* A red dot that points to translating: on Settings from the second start after a first match,
+   then on Languages, then the tour's outline once around the button that asks for help.
+   cz_language_hint: 0 not yet, 1 on Settings, 2 on Languages, 3 done. */
+static int translateOutline;	// this visit to the Language page only
+static int WelcomePulse(void);
+static uint16_t MixToastColor(uint16_t from, uint16_t to, unsigned amount);
+static void WelcomeOutline(uint16_t *p, int x, int y, int w, int h, int alpha);
+
+static int LanguageHint(void) { return Cvar_VariableInteger("cz_language_hint"); }
+
+static void LanguageHintStep(int from)
+{
+    if (LanguageHint()!=from) return;
+    Cvar_SetFloat("cz_language_hint",from+1);
+    Host_WriteConfig();
+}
+
+static void HintDot(uint16_t *p, int cx, int cy)
+{
+    const uint16_t red=MixToastColor(RGB8_to_565(150,30,26),RGB8_to_565(255,66,54),WelcomePulse());
+    for (int y=-5;y<=5;++y) for (int x=-5;x<=5;++x) {
+        const int d=x*x+y*y;
+        if (d<=18) Rect(p,cx+x,cy+y,1,1,red);
+        else if (d<=30) Rect(p,cx+x,cy+y,1,1,INK);
+    }
+}
+
 static void FrontPage(int next)
 {
+    if (next!=PAGE_LANGUAGE) translateOutline=0;
     page = next;
     frontFocus = 0;
     dirty = 1;
@@ -263,7 +291,7 @@ static void LoadFrontArtwork(void)
 {
     if (frontArtTried) return;
     frontArtTried = 1;
-    FILE *file = fopen("sdmc:/3ds/cz3ds/cz-menu-art.bin", "rb");
+    FILE *file = fopen("sdmc:/3ds/cs3ds/cs-menu-art.bin", "rb");
     if (!file) return;
     char magic[8];
     if (fread(magic, 1, sizeof(magic), file) == sizeof(magic) &&
@@ -284,7 +312,7 @@ static void LoadMapArtwork(int scenes)
     int bank = scenes ? 2 : 1;
     if (mapArtTried == bank) return;
     mapArtTried = bank;
-    FILE *file = fopen("sdmc:/3ds/cz3ds/cz-menu-art.bin", "rb");
+    FILE *file = fopen("sdmc:/3ds/cs3ds/cs-menu-art.bin", "rb");
     if (file) {
         char magic[8];
         size_t count = CZLAN_MapCount();
@@ -533,6 +561,7 @@ static void DrawFront(uint16_t *p)
             FitLabel(p,card->x+(center > 5 ? center : 5),labelTop,card->w-10,card->label,color);
         }
         if (focus) DrawFocus(p,card);
+        if (card->action == FRONT_SETTINGS && LanguageHint()==1) HintDot(p,card->x+card->w-2,card->y+3);
     }
     if (page == PAGE_EXIT_APP) {
         Label(p,12,66,296,"Are you sure you want to close the game?",PAPER);

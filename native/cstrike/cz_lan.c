@@ -6,7 +6,7 @@
 #include "cz_lan_build.h"
 #include "cz_touch_ui.h"
 #include "cz_controls.h"
-#include "cz3ds_diag.h"
+#include "cs3ds_diag.h"
 #include "cz_memory_diag.h"
 #include <stdio.h>
 #include <stdlib.h>

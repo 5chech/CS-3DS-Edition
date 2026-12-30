@@ -5,8 +5,8 @@ import pickle,sys,time,re,pathlib,subprocess,socket,struct,json,collections,bise
 from unicorn import *; from unicorn.arm_const import *
 emu,prep=(pathlib.Path(a).resolve() for a in sys.argv[1:3]); m,out=sys.argv[3:5]; A=sys.argv[5:]
 port=24701 if emu.name.endswith('-b') else 24702; CASES=int(next((a[6:] for a in A if a.startswith('cases=')),'3000')); frames=int(next((a[7:] for a in A if a.startswith('frames=')),'1'))
-sd=emu/'user/sdmc/3ds/cz3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'; flag=sd/'runtime/cstrike/cz-test-mode.flag'
-nm=subprocess.run(['C:/devkitPro/devkitARM/bin/arm-none-eabi-nm','-C','-n',str(prep/'Xash3DS/cz3ds.elf')],capture_output=True,text=True).stdout
+sd=emu/'user/sdmc/3ds/cs3ds'; config=emu/'user/config/qt-config.ini'; script=sd/'runtime/cstrike/userconfig.d/mapcheck.cfg'; flag=sd/'runtime/cstrike/cz-test-mode.flag'
+nm=subprocess.run(['C:/devkitPro/devkitARM/bin/arm-none-eabi-nm','-C','-n',str(prep/'Xash3DS/cs3ds.elf')],capture_output=True,text=True).stdout
 syms=[(int(l[:8],16),l[11:].split('(')[0]) for l in nm.splitlines() if l[:8].strip() and l[9:10] in 'tTwW']; addrs=[a for a,_ in syms]; by={n:a for a,n in syms}; by.update({l[11:]:int(l[:8],16) for l in nm.splitlines() if l[:8].strip() and l[9:10] in 'dDbBrR' and re.search('impure|cz_box|areanodes|cz_solidLists| box[.]',l)})
 starts={a:n for a,n in syms}
 def fn(pc): return syms[bisect.bisect_right(addrs,pc)-1][1]
@@ -34,7 +34,7 @@ try:
     config.write_bytes(text.encode()); flag.touch(); (sd/'shots').mkdir(exist_ok=True); modes=[sd/'shots'/(a+'.on') for a in ('follow','idle','fight') if a in A]; [f.touch() for f in modes]
     script.write_text('\n'.join(['wait','wait','fps_max 60','set cz_lan_match 0','set cz_test_match 1','set cz_bot_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"','alias cz_mapcheck_play "cz_settle;jointeam 2;cz_settle;joinclass 1"','maxplayers 10;latch;set cz_bot_count 9;set cz_fill_bots 1;set cz_team_target 5',(f'cz_lan_host {m} 5 0' if 'host' in A else f'map {m}'),'']))
     old={p.name for p in sd.glob('engine-*-0.log')}
-    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cz3ds.3dsx')],cwd=emu); time.sleep(3); g=RSP(); g.cmd('?')
+    e=subprocess.Popen([str(emu/'azahar.exe'),str(prep/'Xash3DS/cs3ds.3dsx')],cwd=emu); time.sleep(3); g=RSP(); g.cmd('?')
     g.send('c'); t0=time.time(); log=None
     while time.time()-t0<100:
         log=log or next((p for p in sd.glob('engine-*-0.log') if p.name not in old),None)

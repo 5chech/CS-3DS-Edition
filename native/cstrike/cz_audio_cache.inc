@@ -1,19 +1,19 @@
 /* Disposable audio PAK generated from the player's local files. */
 #include "cz_pack_build.inc"
-#define CZ_AUDIO_PAK "sdmc:/3ds/cz3ds/audio-cache-v2.pak"
-#define CZ_AUDIO_PART "sdmc:/3ds/cz3ds/audio-cache-v2.part"
+#define CZ_AUDIO_PAK "sdmc:/3ds/cs3ds/audio-cache-v2.pak"
+#define CZ_AUDIO_PART "sdmc:/3ds/cs3ds/audio-cache-v2.part"
 #define CZ_AUDIO_RESET CZ_RUNTIME_ROOT "/cstrike/cz-pack-reset.flag"
 /* Built by cz_model_cache.inc; cleared by the same reset request. */
-#define CZ_MODEL_PAK "sdmc:/3ds/cz3ds/model-cache-v1.pak"
-#define CZ_MODEL_PART "sdmc:/3ds/cz3ds/model-cache-v1.part"
+#define CZ_MODEL_PAK "sdmc:/3ds/cs3ds/model-cache-v1.pak"
+#define CZ_MODEL_PART "sdmc:/3ds/cs3ds/model-cache-v1.part"
 /* Asked for on the welcome screens or in Settings: the packs are made, or carried on with, here. */
-#define CZ_PACK_WANTED "sdmc:/3ds/cz3ds/cz-packs.flag"
+#define CZ_PACK_WANTED "sdmc:/3ds/cs3ds/cz-packs.flag"
 enum { CZ_AUDIO_FILES = 4096, CZ_AUDIO_MAX_WAV = 1024*1024 };
 
 /* Left by earlier versions, whose unfinished packs could not be continued. */
 static const char *const czOldPacks[] = {
-    "sdmc:/3ds/cz3ds/audio-cache-v1.pak", "sdmc:/3ds/cz3ds/audio-cache-v2.tmp",
-    "sdmc:/3ds/cz3ds/model-cache-v1.tmp"
+    "sdmc:/3ds/cs3ds/audio-cache-v1.pak", "sdmc:/3ds/cs3ds/audio-cache-v2.tmp",
+    "sdmc:/3ds/cs3ds/model-cache-v1.tmp"
 };
 
 static bool czAudioMounted;

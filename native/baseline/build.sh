@@ -30,5 +30,5 @@ for lib in client mainui; do
     arm-none-eabi-ranlib "$ROOT/Xash3DS/lib/lib$lib.namespaced.a"
     mv "$ROOT/Xash3DS/lib/lib$lib.namespaced.a" "$ROOT/Xash3DS/lib/lib$lib.a"
 done
-run_make engine "$ROOT/Xash3DS" TARGET=cz3ds "APP_TITLE=CZ3DS Baseline" "APP_DESCRIPTION=Half-Life engine test" "$OLDC" "$OLDCXX"
+run_make engine "$ROOT/Xash3DS" TARGET=cs3ds "APP_TITLE=CS 3DS Edition Baseline" "APP_DESCRIPTION=Half-Life engine test" "$OLDC" "$OLDCXX"
 echo "Engine compiled; symbol and package review still required."

@@ -2,7 +2,7 @@
    on every player model. usage: hit-bones-arm.py <prepared directory>"""
 import sys,struct,subprocess,random,glob,os
 from unicorn import *; from unicorn.arm_const import *
-elf=sys.argv[1]+'/Xash3DS/cz3ds.elf'
+elf=sys.argv[1]+'/Xash3DS/cs3ds.elf'
 nm=subprocess.run(['C:/devkitPro/devkitARM/bin/arm-none-eabi-nm',elf],capture_output=True,text=True).stdout
 by={l[11:]:int(l[:8],16) for l in nm.splitlines() if l[:8].strip()}
 find=lambda part:next(v for k,v in by.items() if k.startswith('czcs_server_') and part in k)

@@ -8,7 +8,7 @@
 #include "cz_update_version.h"
 
 #define UPDATE_URL "https://updates.5chech.uk/cs"
-#define UPDATE_RELEASES "https://github.com/5chech/CZ3DS/releases"
+#define UPDATE_RELEASES "https://github.com/5chech/CS-3DS-Edition/releases"
 enum { UP_IDLE, UP_CHECKING, UP_CURRENT, UP_AVAILABLE, UP_FAILED, UP_IN_MATCH, UP_CLOSING };
 enum { UP_SOCKET=-1, UP_THREAD=-2, UP_INVALID=-3, UP_WIFI=-4, UP_OFFLINE=-5 };
 static struct {

@@ -2,7 +2,7 @@
 #include "keydefs.h"
 #include "client.h"
 #include <3ds.h>
-#include "platform/ctr/cz3ds_diag.h"
+#include "platform/ctr/cs3ds_diag.h"
 #include "cz_controls.h"
 #include "cz_controls_defaults.h"
 
@@ -32,6 +32,7 @@ void CZCS_RegisterSettings(void)
     Cvar_Get("cz_recent_maps", "", CVAR_ARCHIVE, "Last six played handheld maps");
     animations = Cvar_Get("cz_ui_animations", "1", CVAR_ARCHIVE, "Menu and notice animations");
     language = Cvar_Get("cz_language", "en", CVAR_ARCHIVE, "Language of the handheld menus");
+    Cvar_Get("cz_friendly_fire", "0", CVAR_ARCHIVE, "Teammates can be hurt; the host's value counts");
     Cvar_Get("cz_bomb_to_players", "0", CVAR_ARCHIVE, "Give the bomb to a person, not a bot; the host's value counts");
     stereo = Cvar_Get("cz_stereo", "1", CVAR_ARCHIVE, "Stereoscopic 3D in matches");
     Cvar_Get("cz_killfeed_size", "1", CVAR_ARCHIVE, "Size of the names in the kill feed: 0 to 2");
@@ -45,6 +46,8 @@ void CZCS_RegisterSettings(void)
     Cvar_Get("cz_max_players", "5", CVAR_ARCHIVE, "People who may join a hosted match");
     Cvar_Get("cz_name_set", "0", CVAR_ARCHIVE, "Whether a player name has been chosen");
     Cvar_Get("cz_welcomed", "0", CVAR_ARCHIVE, "Whether the welcome screens have been finished");
+    Cvar_Get("cz_language_hint", "0", CVAR_ARCHIVE, "How far the pointer to translating has got");
+    Cvar_Get("cz_pack_ask_off", "0", CVAR_ARCHIVE, "Do not ask at the start to pack sounds and models");
     movementScale = Cvar_Get("cz_move_sensitivity", "1", CVAR_ARCHIVE, "Circle Pad movement sensitivity");
     lookScale = Cvar_Get("cz_look_sensitivity", "1", CVAR_ARCHIVE, "C-Stick look sensitivity");
     wallpaper = Cvar_Get("cz_wallpaper", "4", CVAR_ARCHIVE, "Handheld menu wallpaper");
@@ -293,7 +296,7 @@ void CZCS_ResetSettings(void)
         "cz_auto_update_check","cz_adaptive_bots","cz_player_shadow_lift","gamma",
         "cz_autobuy_preset","cz_autobuy_weapon","cz_autobuy_items","cz_autobuy_order",
         "cz_match_size","cz_match_level","cz_match_rules","cz_max_players","cz_ui_animations","cz_stereo",
-        "cz_killfeed_size","con_fontsize","cl_crosshair_size","cl_crosshair_color","cz_language","cz_bomb_to_players"
+        "cz_killfeed_size","con_fontsize","cl_crosshair_size","cl_crosshair_color","cz_language","cz_bomb_to_players","cz_pack_ask_off","cz_language_hint","cz_recent_maps","cz_friendly_fire"
     };
     for (unsigned i=0; i<sizeof(names)/sizeof(names[0]); ++i)
         Cvar_Reset(names[i]);

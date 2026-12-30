@@ -42,7 +42,7 @@ try{
   if(Test-Path $prior){$record=Get-Content $prior -Raw|ConvertFrom-Json;$p=Get-Process -Id $record.pid -ErrorAction SilentlyContinue;if($p -and $p.Path -eq "$root\$role\azahar.exe"){$p.Kill();$p.WaitForExit()}}
  }
  foreach($role in @('host','join')){
-  $dir=Join-Path $root $role;$sd=Join-Path $dir 'user/sdmc/3ds/cz3ds'
+  $dir=Join-Path $root $role;$sd=Join-Path $dir 'user/sdmc/3ds/cs3ds'
   & (Join-Path $PSScriptRoot 'set-emulator-realtime.ps1') -EmulatorDirectory $dir
   $priorNames=@(Get-ChildItem $sd -Filter '*-0.log'|ForEach-Object Name)
   $lines=@('wait','wait','set cz_test_match 1','alias cz_pause "wait;wait;wait;wait;wait"','alias cz_settle "cz_pause;cz_pause;cz_pause;cz_pause"')
@@ -68,7 +68,7 @@ try{
    if((Phase host) -match 'phase=lobby_started'){throw 'Started with only one human'}
    Wait-For {(Phase host) -match ('phase=lan_population humans=1 bots='+($TeamSize*2-1)+' target='+($TeamSize*2-1)+' ct='+$TeamSize+' t='+$TeamSize)} 'full teams before human admission'
    $response=Send-Packet 'connect 48 27005 1 "\name\Old client" 0 "\cz\cs-0019"'
-   if($response -notmatch 'Incompatible CZ3DS'){throw 'Old build not rejected'}
+   if($response -notmatch 'Incompatible CS 3DS Edition'){throw 'Old build not rejected'}
    Host-Command 'cmd cz_joining'
    Wait-For {(Phase host) -match 'phase=lobby_joining open=0'} 'close joining'
    $response=Send-Packet ('connect 48 27005 1 "\name\Closed client" 0 "\cz\'+$identity+'"')
@@ -108,4 +108,4 @@ try{
  Wait-For {(Phase host) -match 'phase=process_exit failed=0'} 'clean host exit'
  [ordered]@{status='lobby_match_pass';map=$Map;teamSize=$TeamSize;joinTeam=$JoinTeam;mismatchRejected=$true;difficulty=$Difficulty;sha256=(Get-FileHash $binary).Hash.ToLowerInvariant();hostLog=$logs.host.Name;joinLog=$logs.join.Name;soloStartBlocked=$true;clientHostCommandsBlocked=$true;unreadyStartBlocked=$true;closedJoinBlocked=$true;everyoneReadyStarted=$true;remoteFired=$true;loadingTimeoutTestSeconds=5;loadingKeepalives=$true;noPendingBotAttempts=$true;fullTeamsBeforeJoin=$true;botSlotReclaimed=$true;fullTeamsAfterJoin=$true;teamSwitchRebalanced=$true;hostExitNotice=$true;hostCleanExit=$true}|ConvertTo-Json|Set-Content $reportPath
  Write-Output 'PASS: real UDP ready/unready/start authority, closed joining, match combat and host-ended notice'
-}finally{foreach($role in @('host','join')){Remove-Item -LiteralPath (Join-Path $root "$role/user/sdmc/3ds/cz3ds/runtime/cstrike/cz-test-mode.flag") -ErrorAction SilentlyContinue};foreach($p in $processes.Values){if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}}
+}finally{foreach($role in @('host','join')){Remove-Item -LiteralPath (Join-Path $root "$role/user/sdmc/3ds/cs3ds/runtime/cstrike/cz-test-mode.flag") -ErrorAction SilentlyContinue};foreach($p in $processes.Values){if(!$p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}}

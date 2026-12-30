@@ -177,7 +177,7 @@ static const char *resetStatus;
 enum {
     SET_TAB, SET_BACK, SET_FPS, SET_SCALE, SET_PROFILE, SET_BINDING, SET_READONLY,
     SET_WALLPAPER, SET_SENSITIVITY, SET_AUTO_JOIN, SET_PREFILL_IP, SET_REPORTS, SET_AUTO_CHECK, SET_CHECK, SET_SENS_STEP, SET_SENS_RESET, SET_OPEN_RESET, SET_RESET_PREFS, SET_RESET_GAME, SET_ADAPTIVE_BOTS, SET_SHADOW_LIFT, SET_ASSIST_HELP, SET_RESET_NAME, SET_EDIT_NAME, SET_NAME_LATER,
-    SET_AUTOBUY_OPEN, SET_AUTOBUY_PRESET, SET_AUTOBUY_WEAPON, SET_AUTOBUY_ITEM, SET_AUTOBUY_ORDER, SET_ANIMATIONS, SET_UI_SCALE, SET_STEREO, SET_SIZES_RESET, SET_LANGUAGES, SET_LANGUAGE, SET_LANGUAGE_PAGE, SET_TRANSLATE, SET_BOMB, SET_PACK, SET_BIND_CLEAR, SET_BIND_CANCEL, SET_BIND_PAGE
+    SET_FRIENDLY, SET_AUTOBUY_OPEN, SET_AUTOBUY_PRESET, SET_AUTOBUY_WEAPON, SET_AUTOBUY_ITEM, SET_AUTOBUY_ORDER, SET_ANIMATIONS, SET_UI_SCALE, SET_STEREO, SET_SIZES_RESET, SET_LANGUAGES, SET_LANGUAGE, SET_LANGUAGE_PAGE, SET_TRANSLATE, SET_BOMB, SET_PACK, SET_BIND_CLEAR, SET_BIND_CANCEL, SET_BIND_PAGE
 };
 
 static int SettingsTabIndex(void)
@@ -266,6 +266,7 @@ static void OpenSettings(int origin)
     bindPage=0;
     settingsReturn=origin;
     settingsFocus=0;
+    if (origin==PAGE_MAIN) LanguageHintStep(1);
     FrontPage(PAGE_DISPLAY);
 }
 
@@ -430,16 +431,18 @@ static int SettingsCards(FrontCard *cards)
         SET_CARD(12,206,196,26,SET_SENSITIVITY,0,"Sensitivity");
         SET_CARD(214,206,94,26,SET_BIND_PAGE,0,bindPage ? "First page" : "More");
     } else if (page==PAGE_ASSISTS) {
-        SET_CARD(12,70,266,26,SET_ADAPTIVE_BOTS,Cvar_VariableInteger("cz_adaptive_bots"),"Adaptive bots");
-        SET_CARD(282,70,26,26,SET_ASSIST_HELP,0,"?");
-        SET_CARD(12,102,266,26,SET_SHADOW_LIFT,Cvar_VariableInteger("cz_player_shadow_lift"),"Player shadow boost");
-        SET_CARD(282,102,26,26,SET_ASSIST_HELP,1,"?");
-        SET_CARD(12,134,266,26,SET_BOMB,CZCS_BombToPlayers(),"Always start with bomb");
-        SET_CARD(282,134,26,26,SET_ASSIST_HELP,5,"?");
-        SET_CARD(12,166,296,26,SET_AUTOBUY_OPEN,0,"Configure Auto Buy");
+        SET_CARD(12,68,266,25,SET_ADAPTIVE_BOTS,Cvar_VariableInteger("cz_adaptive_bots"),"Adaptive bots");
+        SET_CARD(282,68,26,25,SET_ASSIST_HELP,0,"?");
+        SET_CARD(12,97,266,25,SET_SHADOW_LIFT,Cvar_VariableInteger("cz_player_shadow_lift"),"Player shadow boost");
+        SET_CARD(282,97,26,25,SET_ASSIST_HELP,1,"?");
+        SET_CARD(12,126,266,25,SET_BOMB,CZCS_BombToPlayers(),"Always start with bomb");
+        SET_CARD(282,126,26,25,SET_ASSIST_HELP,5,"?");
+        SET_CARD(12,155,266,25,SET_FRIENDLY,Cvar_VariableInteger("cz_friendly_fire")!=0,"Friendly fire");
+        SET_CARD(282,155,26,25,SET_ASSIST_HELP,6,"?");
+        SET_CARD(12,184,296,25,SET_AUTOBUY_OPEN,0,"Configure Auto Buy");
         // Still to be packed, if it was not done on the welcome screens.
         if (settingsReturn==PAGE_MAIN && !gameplay && !CZPacks_Ready())
-            SET_CARD(12,206,296,26,SET_PACK,0,"Pack sounds and models");
+            SET_CARD(12,213,296,25,SET_PACK,0,"Pack sounds and models");
     } else {
         SET_CARD(12,70,266,26,SET_AUTO_JOIN,CZCS_AutoJoin(),"Auto-join found games");
         SET_CARD(282,70,26,26,SET_ASSIST_HELP,2,"?");
@@ -464,7 +467,7 @@ static void DrawSettings(uint16_t *p)
     if (page==PAGE_TRANSLATE) {
         int y=CZText_Wrap(p,12,42,296,"These translations were made automatically with a tool.",DIM)+7;
         y=CZText_Wrap(p,12,y,296,"Would you like to help with better wording, or add a language that is not listed? Please contact the developer:",PAPER)+4;
-        Label(p,12,y,296,"placeholder@.co.uk",AMBER);
+        Label(p,12,y,296,"languages@5chech.uk",AMBER);
         y=CZText_Wrap(p,12,y+17,296,"Say what you could help with and in which language. If possible, please write in English.",PAPER)+7;
         CZText_Wrap(p,12,y,296,"Any help is appreciated. Thank you!",PAPER);
     } else if (page==PAGE_PLAYER_NAME) {
@@ -482,7 +485,13 @@ static void DrawSettings(uint16_t *p)
             {"Bug report shortcut","Hold L + R + Select to open bug reports.","Choose a category before recording."},
             {"Auto-check for updates","Checks once after startup.","You can also check manually in Network."}
         };
-        if (assistHelp==5) {
+        if (assistHelp==6) {
+            const char *const fire[]={"On: your own team can be hurt, bots too.",
+                "Off: teammates take no damage.",
+                "In Wi-Fi matches, the host's setting counts."};
+            FitLabel(p,12,52,296,"Friendly fire",AMBER);
+            for (int i=0;i<3;++i) FitLabel(p,12,82+i*18,296,fire[i],PAPER);
+        } else if (assistHelp==5) {
             const char *const bomb[]={"On: a Terrorist player gets it, not a bot.",
                 "Several players take turns.",
                 "Off: bots can get it too.",
@@ -559,7 +568,11 @@ static void DrawSettings(uint16_t *p)
         else if (c->action==SET_BINDING || (c->action==SET_READONLY && c->value>=0)) value=CZCS_RowValue(c->value);
         else if (c->action==SET_FPS || c->action==SET_AUTO_JOIN || c->action==SET_PREFILL_IP || c->action==SET_REPORTS ||
             c->action==SET_AUTO_CHECK || c->action==SET_ADAPTIVE_BOTS || c->action==SET_SHADOW_LIFT ||
-            c->action==SET_ANIMATIONS || c->action==SET_STEREO || c->action==SET_BOMB) value=c->value ? "On" : "Off";
+            c->action==SET_ANIMATIONS || c->action==SET_STEREO || c->action==SET_BOMB || c->action==SET_FRIENDLY) value=c->value ? "On" : "Off";
+        if (c->action==SET_LANGUAGES && LanguageHint()==2) HintDot(p,c->x+c->w-2,c->y+2);
+        if (c->action==SET_TRANSLATE && translateOutline)	// the tour's outline, colour and breathing
+            for (int out=2;out<=3;++out)
+                WelcomeOutline(p,c->x-out,c->y-out,c->w+2*out,c->h+2*out,WelcomePulse());
         if (c->action==SET_TRANSLATE) {
             // In the language under the D-pad, or else the chosen one, so its speakers can read it.
             const int under=frontFocusVisible && settingsFocus<LanguageCount(languagePage) ?
@@ -611,6 +624,7 @@ static void ActivateSettings(const FrontCard *c)
     case SET_UI_SCALE: settingsFocus=0; FrontPage(PAGE_UI_SCALE); break;
     case SET_SIZES_RESET: ResetSizes(); break;
     case SET_LANGUAGES:
+        if (LanguageHint()==2) { LanguageHintStep(2); translateOutline=1; }
         for (int i=0;i<LANGUAGE_PAGES;++i)
             for (int j=0;j<LanguageCount(i);++j)
                 if (languagePages[i][j]==czLanguage) { languagePage=i; settingsFocus=j; }
@@ -627,6 +641,7 @@ static void ActivateSettings(const FrontCard *c)
     case SET_ADAPTIVE_BOTS: Cvar_SetFloat("cz_adaptive_bots",!Cvar_VariableInteger("cz_adaptive_bots")); break;
     case SET_ASSIST_HELP: helpReturn=page; assistHelp=c->value; settingsFocus=0; FrontPage(PAGE_ASSIST_HELP); break;
     case SET_BOMB: CZCS_ToggleBombToPlayers(); break;
+    case SET_FRIENDLY: Cvar_SetFloat("cz_friendly_fire",!Cvar_VariableInteger("cz_friendly_fire")); break;
     case SET_SHADOW_LIFT: Cvar_SetFloat("cz_player_shadow_lift",!Cvar_VariableInteger("cz_player_shadow_lift")); break;
     case SET_SCALE: {
         StepSize(c->value/2,c->value%2 ? 1 : -1);

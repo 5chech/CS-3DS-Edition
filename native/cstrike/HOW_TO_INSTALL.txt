@@ -1,0 +1,22 @@
+CS 3DS Edition {version}
+Counter-Strike 1.6 for New Nintendo 3DS. Unofficial fan project, not made or endorsed by Valve or Nintendo.
+
+WHAT YOU NEED
+- A New Nintendo 3DS, 3DS XL or 2DS XL with the Homebrew Launcher.
+- Your own copy of Counter-Strike 1.6 (on Steam it installs with Half-Life).
+- For sound: the file 3ds/dspfirm.cdc on the SD card. Many homebrew setups already have it.
+  If not: hold L + Down + SELECT, open Miscellaneous options, then Dump DSP firmware.
+
+INSTALL
+1. Copy the "3ds" folder from this download to the top level of your SD card.
+   If your computer asks, merge it with the "3ds" folder already there.
+2. On your computer, find your Half-Life folder. With Steam it is usually:
+   C:\Program Files (x86)\Steam\steamapps\common\Half-Life
+3. Copy its "valve" and "cstrike" folders into this folder on the SD card:
+   3ds/cs3ds/runtime/
+   If your computer asks about "cstrike", choose merge. Keep the file that is already there:
+   it lets the bots find their way.
+4. Put the SD card back, open the Homebrew Launcher and start "CS 3DS Edition".
+
+The first start asks for your language, name and controls, and offers to pack your sounds and
+models so maps load faster (about 2 minutes, once).

@@ -4,7 +4,7 @@ Replays one saved frame with an original 3DS's caches: 16 KB 4-way instruction a
 import sys,time,re,pathlib,subprocess,struct,collections,bisect,pickle
 from unicorn import *; from unicorn.arm_const import *
 prep=pathlib.Path(sys.argv[1]).resolve(); k=0
-nm=subprocess.run(['C:/devkitPro/devkitARM/bin/arm-none-eabi-nm','-C','-n',str(prep/'Xash3DS/cz3ds.elf')],capture_output=True,text=True).stdout
+nm=subprocess.run(['C:/devkitPro/devkitARM/bin/arm-none-eabi-nm','-C','-n',str(prep/'Xash3DS/cs3ds.elf')],capture_output=True,text=True).stdout
 syms=[(int(l[:8],16),l[11:].split('(')[0]) for l in nm.splitlines() if l[:8].strip() and l[9:10] in 'tTwW']; addrs=[a for a,_ in syms]; by={n:a for a,n in syms}; by.update({l[11:]:int(l[:8],16) for l in nm.splitlines() if l[:8].strip() and l[9:10] in 'dDbBrR' and 'impure' in l})
 for l in nm.splitlines():
     if l[9:10] in 'dDbBrR' and l[:8].strip(): by.setdefault(l[11:].strip(),int(l[:8],16))

@@ -20,9 +20,15 @@ static int IsPresetWallpaper(int id)
 static void ScanWallpaperLibrary(void)
 {
     libraryCount = 0;
-    for (unsigned i=0; i<sizeof(wallPresets)/sizeof(*wallPresets); ++i)
-        libraryIds[libraryCount++] = wallPresets[i];
     char path[WALL_PATH];
+    // A download ships only some of the preset pictures: list the ones on the card.
+    for (unsigned i=0; i<sizeof(wallPresets)/sizeof(*wallPresets); ++i) {
+        PresetPath(path,sizeof(path),wallPresets[i]);
+        FILE *preset = fopen(path,"rb");
+        if (!preset) continue;
+        fclose(preset);
+        libraryIds[libraryCount++] = wallPresets[i];
+    }
     if (CustomWallpaperPath(path)) libraryIds[libraryCount++] = 5;
     unsigned char present[WALL_MAX_ID+1] = {0};
     DIR *dir = opendir(WALL_LIBRARY_DIR);

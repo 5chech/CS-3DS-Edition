@@ -2,7 +2,7 @@
    whole match, so a frame only writes three indices per triangle. Passes, state
    and drawing order match the generic one-polygon-at-a-time path. */
 #include <3ds.h>
-#include "platform/ctr/cz3ds_diag.h"
+#include "platform/ctr/cs3ds_diag.h"
 
 extern void *glCZMeshReserve(int bytes);
 extern void glCZMeshTrim(const void *end);

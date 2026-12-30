@@ -8,8 +8,8 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
-#ifndef CZ3DS_BUILD_ID
-#define CZ3DS_BUILD_ID "probe-unversioned"
+#ifndef CS3DS_BUILD_ID
+#define CS3DS_BUILD_ID "probe-unversioned"
 #endif
 
 static FILE *log_file;
@@ -42,12 +42,12 @@ static bool make_directory(const char *name)
 static void open_log(void)
 {
     /* Default libctru app initialization mounts SD before main(). */
-    if (!make_directory("sdmc:/3ds") || !make_directory("sdmc:/3ds/cz3ds")) {
+    if (!make_directory("sdmc:/3ds") || !make_directory("sdmc:/3ds/cs3ds")) {
         log_open_error = errno;
         return;
     }
     for (unsigned i = 0; i < 100; ++i) {
-        snprintf(log_path, sizeof(log_path), "sdmc:/3ds/cz3ds/probe-%llu-%u.log",
+        snprintf(log_path, sizeof(log_path), "sdmc:/3ds/cs3ds/probe-%llu-%u.log",
             (unsigned long long)osGetTime(), i);
         struct stat info;
         if (stat(log_path, &info) == 0) continue;
@@ -89,7 +89,7 @@ int main(void)
 {
     /* Log before graphics: a graphics-init crash can still leave a useful last phase. */
     open_log();
-    log_event("phase=main_enter build_id=%s compiled=%s_%s", CZ3DS_BUILD_ID, __DATE__, __TIME__);
+    log_event("phase=main_enter build_id=%s compiled=%s_%s", CS3DS_BUILD_ID, __DATE__, __TIME__);
     log_event("phase=graphics_begin");
     gfxInitDefault();
     gfxSet3D(false);
@@ -154,10 +154,10 @@ int main(void)
         }
         if (now - last_display >= 100 || down) {
             consoleClear();
-            printf("CZ3DS environment probe\n%s\n\n", CZ3DS_BUILD_ID);
+            printf("CS 3DS Edition probe\n%s\n\n", CS3DS_BUILD_ID);
             printf("New 3DS check: %s (0x%08lx)\n", supported ? "PASS" : "UNSUPPORTED / FAILED", (unsigned long)(uint32_t)model_result);
             printf("Log: %s (open errno %d)\n", log_file && !log_failed ? "writing" : "UNAVAILABLE / FAILED", log_open_error);
-            printf("SD log folder: /3ds/cz3ds/\n");
+            printf("SD log folder: /3ds/cs3ds/\n");
             if (!supported) printf("\nNew Nintendo 3DS required.\n");
             else {
                 printf("Speedup request: %s (clock unverified)\n", speedup ? "on" : "off");

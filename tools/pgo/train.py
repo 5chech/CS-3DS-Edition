@@ -12,7 +12,7 @@ tool = 'C:/devkitPro/devkitARM/bin/arm-none-eabi-gcov-tool.exe'
 
 def run(side):
     emu = emus[side]
-    cz = emu / 'user/sdmc/3ds/cz3ds'
+    cz = emu / 'user/sdmc/3ds/cs3ds'
     shutil.rmtree(cz / 'pgo', ignore_errors=True)
     (cz / 'pgo').mkdir()
     mixer = cz / 'runtime/cstrike/cz-mapcheck-mixer.flag'

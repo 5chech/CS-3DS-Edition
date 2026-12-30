@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
 from unicorn.arm_const import *
-elf=Path(sys.argv[1])/"Xash3DS/cz3ds.elf"
+elf=Path(sys.argv[1])/"Xash3DS/cs3ds.elf"
 prefix="C:/devkitPro/devkitARM/bin/arm-none-eabi-"
 symbols={}
 for row in subprocess.check_output([prefix+"nm.exe","-n",elf],text=True).splitlines():
@@ -141,7 +141,7 @@ assert call("CZUI_PanelTouch",160,225)==1 and not commands
 call("CZUI_SetContext",0)
 hook("FS_FileExists",lambda:1)
 # Exercise front menu focus and touch paths with the same tiles shipped on SD.
-art = Path("build/cz-menu-art.bin")
+art = Path("build/cs-menu-art.bin")
 if art.exists():
     data = art.read_bytes()
     bank_size = 25*(32+120*78*2)
@@ -154,7 +154,7 @@ if art.exists():
     pos = [0]
     reads = []
     def open_art():
-        assert string(r(0)).endswith("/cz-menu-art.bin")
+        assert string(r(0)).endswith("/cs-menu-art.bin")
         pos[0] = 0
         return 1
     def read_art():

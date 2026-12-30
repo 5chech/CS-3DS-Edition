@@ -13,7 +13,7 @@ random.seed(5)
 
 class Build:
     def __init__(self, folder):
-        elf = Path(folder) / "Xash3DS/cz3ds.elf"
+        elf = Path(folder) / "Xash3DS/cs3ds.elf"
         self.names = {}
         out = subprocess.check_output(["C:/devkitPro/devkitARM/bin/arm-none-eabi-nm.exe", "-n", str(elf)], text=True)
         for line in out.splitlines():

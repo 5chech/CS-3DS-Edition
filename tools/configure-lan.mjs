@@ -24,7 +24,7 @@ export function configureLan(root) {
  fs.writeFileSync(path.join(root,'lan-compatibility.json'),JSON.stringify({identity,maps,historyFrames:32},null,2));
  const inc='#include "platform/ctr/cz_lan.h"';
  for(const p of ['Xash3DS/engine/common/network.c','Xash3DS/engine/server/sv_client.c','Xash3DS/engine/server/sv_init.c','Xash3DS/engine/client/cl_main.c'])edit(p,'#include "common.h"','#include "common.h"\n'+inc);
- edit('Xash3DS/engine/common/network.c',inc,inc+'\n#include "platform/ctr/cz3ds_diag.h"\n#include "platform/ctr/cz_touch_ui.h"');
+ edit('Xash3DS/engine/common/network.c',inc,inc+'\n#include "platform/ctr/cs3ds_diag.h"\n#include "platform/ctr/cz_touch_ui.h"');
  const network='Xash3DS/engine/common/network.c';
  const f=path.join(root,network);let ns=fs.readFileSync(f,'utf8');
  const a=ns.indexOf('\tSOC_buffer = (uint32_t*)memalign',ns.indexOf('void NET_Init( void )'));
@@ -74,8 +74,8 @@ void NET_Restart_f( void )
  edit('Xash3DS/engine/client/cl_main.c','Netchan_OutOfBandPrint( NS_CLIENT, adr, "connect %i %i %i',
   'if (adr.type != NA_LOOPBACK && !CZLAN_Approved(adr)) { CL_Disconnect(); CZUI_Loading("Use Join Wi-Fi to check host compatibility"); return; }\n\tInfo_SetValueForKey(useragent,"cz",CZLAN_Identity(),sizeof(useragent));\n\tNetchan_OutOfBandPrint( NS_CLIENT, adr, "connect %i %i %i');
  edit('Xash3DS/engine/server/sv_client.c','\tif( !SV_ProcessUserAgent( from, Cmd_Argv( 6 ) ) )',
-  '\tif (from.type != NA_LOOPBACK && !CZLAN_Compatible(Info_ValueForKey(Cmd_Argv(6),"cz"))) {\n\t Netchan_OutOfBandPrint(NS_SERVER,from,"errormsg\\nIncompatible CZ3DS build or game data. Install the same package on both systems.\\n");\n\t Netchan_OutOfBandPrint(NS_SERVER,from,"disconnect\\n"); return;\n\t}\n\tif( !SV_ProcessUserAgent( from, Cmd_Argv( 6 ) ) )');
- edit('Xash3DS/engine/server/sv_client.c',inc,inc+'\n#include "platform/ctr/cz3ds_diag.h"');
+  '\tif (from.type != NA_LOOPBACK && !CZLAN_Compatible(Info_ValueForKey(Cmd_Argv(6),"cz"))) {\n\t Netchan_OutOfBandPrint(NS_SERVER,from,"errormsg\\nIncompatible CS 3DS Edition build or game data. Install the same package on both systems.\\n");\n\t Netchan_OutOfBandPrint(NS_SERVER,from,"disconnect\\n"); return;\n\t}\n\tif( !SV_ProcessUserAgent( from, Cmd_Argv( 6 ) ) )');
+ edit('Xash3DS/engine/server/sv_client.c',inc,inc+'\n#include "platform/ctr/cs3ds_diag.h"');
  edit('Xash3DS/engine/server/sv_client.c','\tNetchan_Setup( NS_SERVER, &newcl->netchan, from, qport );','\tCZDiag_Log("phase=lan_admitted remote=%d",from.type != NA_LOOPBACK);\n\tNetchan_Setup( NS_SERVER, &newcl->netchan, from, qport );');
  edit('Xash3DS/engine/server/sv_client.c','\tif( !Q_strcmp( c, "ping" )) SV_Ping( from );','\tif (CZLAN_ServerPacket(from)) return;\n\tif( !Q_strcmp( c, "ping" )) SV_Ping( from );');
  edit('Xash3DS/engine/client/cl_main.c','\t// server connection\n\tif( !Q_strcmp( c, "client_connect" ))','\tif (CZLAN_ClientPacket(from)) return;\n\t// server connection\n\tif( !Q_strcmp( c, "client_connect" ))');

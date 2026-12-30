@@ -484,3 +484,10 @@ No returns to the main menu.|Ne vraća u glavni izbornik.|Tidak kembali ke menu 
 The host can restart the match.|Domaćin može ponovno pokrenuti.|Host dapat mengulang laga.
 Yes|Da|Ya
 No|Ne|Tidak
+Exit game|Izađi iz igre|Keluar dari game
+Maybe later|Možda kasnije|Mungkin nanti
+Don't show again|Ne prikazuj više|Jangan tampilkan lagi
+Pack your sounds and models?|Zapakirati zvukove i modele?|Kemas suara dan model?
+Friendly fire|Prijateljska vatra|Tembakan ke kawan
+On: your own team can be hurt, bots too.|Uklj.: vlastiti tim može biti ranjen, i botovi.|Aktif: tim sendiri bisa terluka, bot juga.
+Off: teammates take no damage.|Isklj.: suigrači ne primaju štetu.|Mati: rekan setim tidak terluka.

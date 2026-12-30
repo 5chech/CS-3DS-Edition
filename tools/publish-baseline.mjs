@@ -4,7 +4,7 @@ import {collectAssets,writePak,verifyPak} from './game-data-pak.mjs';
 const project=process.cwd(),root=path.resolve(process.argv[2]??'');
 if(!root.startsWith(path.resolve('build')+path.sep)||!fs.existsSync(path.join(root,'preparation.json')))throw new Error('Pass a prepared build under build/');
 if(fs.existsSync(path.join(root,'cstrike-preparation.json'))&&!process.argv.includes('--audit-only'))throw Error('CS candidate requires separate reviewed game data and publication tooling');
-const exe=path.join(root,'Xash3DS/cz3ds.3dsx'),elf=path.join(root,'Xash3DS/cz3ds.elf');
+const exe=path.join(root,'Xash3DS/cs3ds.3dsx'),elf=path.join(root,'Xash3DS/cs3ds.elf');
 const prefix='C:/devkitPro/devkitARM/bin/arm-none-eabi-';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 function tool(name,args){const r=spawnSync(prefix+name+'.exe',args,{encoding:'utf8',maxBuffer:64*1024*1024});if(r.error||r.status)throw new Error(r.error?.message??r.stderr);return r.stdout;}
@@ -19,8 +19,8 @@ const binary=fs.readFileSync(exe);if(binary.toString('ascii',0,4)!=='3DSX')throw
 console.log('Strict-link symbol audit: 0 collisions; unsupported-instruction candidate scan: 0.');
 if(process.argv.includes('--audit-only'))process.exit(0);
 const stamp=new Date().toISOString().replaceAll(/[:.]/g,'-');
-const staging=path.join(root,'delivery-'+stamp),app=path.join(staging,'sd-card/3ds/cz3ds'),data=path.join(staging,'game-data/3ds/cz3ds/runtime/valve');fs.mkdirSync(app,{recursive:true});fs.mkdirSync(data,{recursive:true});
-fs.copyFileSync(exe,path.join(app,'cz3ds.3dsx'));
+const staging=path.join(root,'delivery-'+stamp),app=path.join(staging,'sd-card/3ds/cs3ds'),data=path.join(staging,'game-data/3ds/cs3ds/runtime/valve');fs.mkdirSync(app,{recursive:true});fs.mkdirSync(data,{recursive:true});
+fs.copyFileSync(exe,path.join(app,'cs3ds.3dsx'));
 const assets=collectAssets(path.resolve('Half-Life/valve'));
 const entries=writePak(assets,path.join(data,'pak0.pak')),verified=verifyPak(path.join(data,'pak0.pak'));
 for(const required of ['maps/c1a0.bsp','delta.lst','default.cfg'])if(!verified.some(e=>e.name.toLowerCase()===required))throw new Error('Required packed asset absent: '+required);
@@ -28,11 +28,11 @@ const source='Half-Life/valve';let looseBytes=0,wadCount=0;
 for(const f of fs.readdirSync(source))if(/\.wad$/i.test(f)){const b=fs.readFileSync(path.join(source,f));fs.writeFileSync(path.join(data,f),b,{flag:'wx'});looseBytes+=b.length;wadCount++;}
 fs.copyFileSync(path.join(source,'liblist.gam'),path.join(data,'liblist.gam'));
 const extras=fs.readFileSync('.cache/upstream/xash3ds-v0.2-extras.pak');if(hash(extras)!=='b3783f366f785fb1ac9bdacc6c677324b0507a4d98358a3ec94af3a088e363ce')throw new Error('Extras package hash differs');fs.writeFileSync(path.join(data,'extras.pak'),extras,{flag:'wx'});
-for(const name of ['valve.rc','cz3ds.cfg'])fs.copyFileSync(path.join('native/baseline',name),path.join(data,name));
+for(const name of ['valve.rc','cs3ds.cfg'])fs.copyFileSync(path.join('native/baseline',name),path.join(data,name));
 const pakBytes=fs.statSync(path.join(data,'pak0.pak')).size;
 fs.writeFileSync(path.join(staging,'game-data-manifest.json'),JSON.stringify({scope:'Private asset staging from the supplied owned game copy; WADs stay loose because this engine opens them directly',files:entries,looseWads:wadCount,pakBytes},null,2)+'\n');
 const pacman=spawnSync('C:/devkitPro/msys2/usr/bin/pacman.exe',['-Q'],{encoding:'utf8',env:{...process.env,PATH:'C:/devkitPro/msys2/usr/bin;'+process.env.PATH}});
-const manifest={schema:1,kind:'Half-Life engine baseline; no Counter-Strike integration',buildId:'baseline-0002',createdAt:new Date().toISOString(),hardwareTested:false,outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(elf)),configurationHashes:Object.fromEntries([...fs.readdirSync('native/baseline').map(f=>'native/baseline/'+f),'tools/configure-baseline.mjs','tools/build-baseline.ps1'].map(f=>[f,hash(fs.readFileSync(f))])),sourcePreparation:JSON.parse(fs.readFileSync(path.join(root,'preparation.json'),'utf8')),compiler:tool('gcc',['--version']),packages:pacman.status===0?pacman.stdout:'unavailable',strongSymbolCollisions:0,instructionScanCandidates:0,debugDirectory:path.relative(project,root),runtimeRoot:'sdmc:/3ds/cz3ds/runtime',deploymentPath:'sd-card/3ds/cz3ds/cz3ds.3dsx',gameDataMiB:(pakBytes+looseBytes+extras.length)/1048576,assetArchiveEntries:entries.length};
+const manifest={schema:1,kind:'Half-Life engine baseline; no Counter-Strike integration',buildId:'baseline-0002',createdAt:new Date().toISOString(),hardwareTested:false,outputSha256:hash(binary),elfSha256:hash(fs.readFileSync(elf)),configurationHashes:Object.fromEntries([...fs.readdirSync('native/baseline').map(f=>'native/baseline/'+f),'tools/configure-baseline.mjs','tools/build-baseline.ps1'].map(f=>[f,hash(fs.readFileSync(f))])),sourcePreparation:JSON.parse(fs.readFileSync(path.join(root,'preparation.json'),'utf8')),compiler:tool('gcc',['--version']),packages:pacman.status===0?pacman.stdout:'unavailable',strongSymbolCollisions:0,instructionScanCandidates:0,debugDirectory:path.relative(project,root),runtimeRoot:'sdmc:/3ds/cs3ds/runtime',deploymentPath:'sd-card/3ds/cs3ds/cs3ds.3dsx',gameDataMiB:(pakBytes+looseBytes+extras.length)/1048576,assetArchiveEntries:entries.length};
 fs.writeFileSync(path.join(staging,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.copyFileSync('docs/BASELINE_TEST.md',path.join(staging,'TESTING.md'));
 fs.copyFileSync('source/Xash3DS/COPYING',path.join(staging,'COPYING-engine.txt'));
