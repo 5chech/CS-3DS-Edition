@@ -12,7 +12,7 @@ For an available compiled build, copy `sd-card/3ds/cz3ds/cz3ds.3dsx` to the same
 
 ## Status
 
-The current source version is `0.31.0-beta`. Offline matches go up to 5v5. The Wi-Fi player limit can be set from 2 to 12; more than 5 human players is untested. Bots work on maps with compatible navigation data; some maps cannot use them. Local Wi-Fi requires both devices on the same network. Physical two-console play has been exercised. The first-shot performance hitch and loading performance across devices remain under investigation. See [CHANGELOG.md](CHANGELOG.md) for published milestones.
+The current source version is `0.31.0-beta`. Offline matches go up to 5v5. The Wi-Fi player limit can be set from 2 to 12. Bots work on maps with compatible navigation data; some maps cannot use them. Local Wi-Fi requires both devices on the same network. Physical two-console play has been exercised. The first-shot performance hitch and loading performance across devices remain under investigation. See [CHANGELOG.md](CHANGELOG.md) for published milestones.
 
 Third-party source remains in its upstream repositories as pinned submodules. No proprietary game files are included.
 ## Community wallpaper experiment
