@@ -1,20 +1,154 @@
-# CZ3DS
+<p align="center">
+  <img src="docs/images/hero_top.png" alt="Counter-Strike: CS 3DS Edition" width="30%">
+</p>
 
-An experimental Counter-Strike 1.6 port for New Nintendo 3DS, built on Xash3DS with a native handheld interface. It is in beta. Offline maps and bots have been tested on hardware; local Wi-Fi play has been tested with a New 3DS host and an Azahar client. Automatic discovery and first-join reliability against a physical host remain under test.
+<p align="center">
+  <a href="#download"><img src="https://img.shields.io/badge/Download-0969DA?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/Installation-0969DA?style=for-the-badge" alt="Installation"></a>
+  <a href="#features"><img src="https://img.shields.io/badge/Features-0969DA?style=for-the-badge" alt="Features"></a>
+  <a href="#controls"><img src="https://img.shields.io/badge/Controls-0969DA?style=for-the-badge" alt="Controls"></a>
+  <a href="#help"><img src="https://img.shields.io/badge/Help-0969DA?style=for-the-badge" alt="Help"></a>
+  <a href="#disclaimer"><img src="https://img.shields.io/badge/Disclaimer-0969DA?style=for-the-badge" alt="Disclaimer"></a>
+</p>
 
-## Build
+<p align="center">
+  <b>Counter-Strike 1.6, running on the New Nintendo 3DS. Offline with bots or over local Wi-Fi.</b>
+</p>
 
-Install devkitPro/devkitARM, the 3DS curl, Mbed TLS and zlib port libraries, and Node.js. Clone this repository with its pinned submodules, supply your own legally obtained Counter-Strike and Half-Life data in `Half-Life/`, then run `node tools/sources.mjs check` and `./tools/build-cstrike.ps1` in PowerShell. Build and packaging details are in the scripts. Game assets and the optional private menu artwork pack are deliberately absent from this repository. The menu has a fallback when the artwork pack is unavailable.
+<br>
 
-## Install
+## About
 
-For an available compiled build, copy `sd-card/3ds/cz3ds/cz3ds.3dsx` to the same path on the 3DS SD card. The application also needs data derived from your own game installation in `3ds/cz3ds/runtime/`. Launch the 3DSX through Homebrew Launcher on a New Nintendo 3DS. Both players in a Wi-Fi match need the same executable and game data. This beta does not include a CIA.
+**CS 3DS Edition** brings Counter-Strike 1.6 to the New Nintendo 3DS. It runs on the console itself, with no streaming.
 
-## Status
+| Console | Support |
+|---|---|
+| New Nintendo 3DS / 3DS XL | 🟢&nbsp;&nbsp;Supported |
+| New Nintendo 2DS XL | 🟡&nbsp;&nbsp;Should work (untested) |
+| Original 3DS, 3DS XL, 2DS | 🔴&nbsp;&nbsp;Not supported *|
 
-The current source version is `0.31.0-beta`. Offline matches go up to 5v5. The Wi-Fi player limit can be set from 2 to 12. Bots work on maps with compatible navigation data; some maps cannot use them. Local Wi-Fi requires both devices on the same network. Physical two-console play has been exercised. The first-shot performance hitch and loading performance across devices remain under investigation. See [CHANGELOG.md](CHANGELOG.md) for published milestones.
+<sub>*I'd like to support these in future, but their smaller memory and slower processor make it difficult even at 30fps.</sub>
 
-Third-party source remains in its upstream repositories as pinned submodules. No proprietary game files are included.
-## Community wallpaper experiment
+---
 
-The community downloader worked in testing and is archived locally. The main build uses the local wallpaper library. Downloading from GitHub would require ongoing maintenance as hosting and certificate requirements change, and we expect little use.
+<a id="download"></a>
+
+## Download
+
+| Direct download | Scan with your 3DS |
+| :---: | :---: |
+| <a href="https://github.com/5chech/CS-3DS-Edition/releases/latest"><img src="https://img.shields.io/badge/Download-CIA-2ea44f?style=for-the-badge" alt="Download CIA"></a> | *QR coming soon* |
+| Copy to your SD card and install with FBI | In FBI: **Remote Install** → **Scan QR Code** |
+
+---
+
+<a id="installation"></a>
+
+## Installation
+
+> [!NOTE]
+> You need your own copy of Counter-Strike 1.6. No game files are included.
+
+### Section I - What you need
+
+- A New Nintendo 3DS with custom firmware. If you don't have it yet, follow [3ds.hacks.guide](https://3ds.hacks.guide/get-started.html) first.
+- Your SD card and a way to read it on a computer.
+- A copy of Counter-Strike 1.6. [Steam](https://store.steampowered.com/app/10/CounterStrike/) is recommended.
+
+### Section II - Install the game
+
+1. Download the latest `.cia` from [Releases](https://github.com/5chech/CS-3DS-Edition/releases/latest).
+2. Power off your console and put its SD card into your computer.
+3. Copy the `.cia` to the SD card.
+4. Put the SD card back and power on.
+5. Open **FBI**, choose **SD**, select the `.cia`, then **Install CIA**.
+6. Open the game once. It shows a **Setup** screen and creates the folders you need. Press **START** to quit.
+
+### Section III - Copy your Counter-Strike files
+
+1. In Steam, right-click **Half-Life** or **Counter-Strike**, then **Manage** → **Browse local files**.
+2. Put your 3DS SD card into your computer.
+3. Copy the `cstrike` and `valve` folders into `3ds/cs3ds/runtime/` on the SD card.
+
+```text
+SD card
+└── 3ds
+    └── cs3ds
+        └── runtime
+            ├── cstrike
+            └── valve
+```
+
+> [!NOTE]
+> Files from other sources can be used, but they may not work.
+
+### Section IV - First start
+
+1. Put the SD card back and open the game.
+2. Follow the welcome screens.
+3. Accept the offer to pack sounds and models. It takes 1-2 minutes but only happens once and makes maps load faster.
+
+---
+
+<a id="features"></a>
+
+## Features
+
+| | |
+| :--- | :--- |
+| **Offline with bots** | Play on your own with bots that can adapt to gameplay. |
+| **Local Wi-Fi** | Host a match or join one nearby on Wi-Fi. |
+| **Auto Buy** | Buy your usual loadout with one button. |
+| **Match options** | Different match options and gameplay aids. |
+| **Controls** | Rebind the buttons and change the sensitivity. |
+| **Display** | Stereoscopic 3D, brightness, UI scale and wallpapers. |
+| **Personalization** | Custom wallpapers, languages and UI sizeings. |
+| **Update checker** | Tells you when a new version is out automaticly. |
+| **Performance** | Consistent 60 frames while hosting WiFi/local game. |
+
+---
+
+<a id="controls"></a>
+
+## Controls
+
+The standard New 3DS layout. You can change it in **Settings** → **Controls**.
+
+| Button | Action |
+| :--- | :--- |
+| **Circle Pad** | Move |
+| **C-Stick** | Look |
+| **R** | Fire |
+| **L** | Crouch |
+| **X** | Jump |
+| **Y** / **D-pad Up** | Reload |
+| **A** | Use / Scope |
+| **B** | Buy |
+| **D-pad Down** | Alt fire |
+| **ZL** / **ZR** | Previous / next weapon |
+
+---
+
+<a id="help"></a>
+
+## Help
+
+| | |
+| :--- | :--- |
+| **Stuck or not sure?** | [Ask in Q&A](https://github.com/5chech/CS-3DS-Edition/discussions/categories/q-a) |
+| **Found a bug?** | [Report it](https://github.com/5chech/CS-3DS-Edition/issues/new/choose) |
+| **Have an idea?** | [Suggest a feature](https://github.com/5chech/CS-3DS-Edition/discussions) |
+
+---
+
+<a id="disclaimer"></a>
+
+## Disclaimer
+
+CS 3DS Edition is an unofficial, fan-made project. It is not affiliated with, endorsed by or associated with Valve or Nintendo.
+
+Counter-Strike, Half-Life and their content and trademarks belong to their respective owners. This project grants no rights to them. You are responsible for owning the game and following the laws and licence terms that apply to you.
+
+It is provided as-is, without warranty. Use it at your own risk.
+
+It is built on [Xash3D FWGS](https://github.com/FWGS/xash3d-fwgs), [cs16-client](https://github.com/Velaron/cs16-client), [ReGameDLL](https://github.com/s1lentq/ReGameDLL_CS) and [picaGL](https://github.com/masterfeizz/picaGL).
