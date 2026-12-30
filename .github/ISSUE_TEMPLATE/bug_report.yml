@@ -1,0 +1,48 @@
+name: Bug report
+description: Something is not working
+title: "[Bug] "
+body:
+  - type: input
+    attributes:
+      label: Game version
+      description: The number at the bottom right of the top screen.
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Console
+      options:
+        - New 3DS
+        - New 3DS XL
+        - New 2DS XL
+        - Other
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: If you chose Other, which console?
+  - type: dropdown
+    attributes:
+      label: How did you install it?
+      options:
+        - CIA (FBI)
+        - 3DSX (Homebrew Launcher)
+        - Other
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: If you chose Other, how did you install it?
+  - type: input
+    attributes:
+      label: Date and time of the problem
+      description: As shown on your console.
+      placeholder: 30 December, about 14:20
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Please be specific and say what you were doing and what happened. You can drag photos and log files here (logs are in 3ds/cs3ds on your SD card).
+    validations:
+      required: true
