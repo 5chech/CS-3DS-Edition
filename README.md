@@ -17,6 +17,9 @@
 
 <br>
 
+> [!WARNING]
+> **This project is currently in testing.** If you're waiting for a finished, complete build, please check back in a week or two.
+
 ## About
 
 **CS 3DS Edition** brings Counter-Strike 1.6 to the New Nintendo 3DS. It runs on the console itself, with no streaming.
@@ -130,16 +133,16 @@ The standard New 3DS layout. You can change it in **Settings** → **Controls**.
 
 | Button | Action |
 | :--- | :--- |
-| **Circle Pad** | Move |
-| **C-Stick** | Look |
-| **R** | Fire |
-| **L** | Crouch |
-| **X** | Jump |
-| **Y** / **D-pad Up** | Reload |
-| **A** | Use / Scope |
-| **B** | Buy |
-| **D-pad Down** | Alt fire |
-| **ZL** / **ZR** | Previous / next weapon |
+| **Circle Pad** | <kbd>Move</kbd> |
+| **C-Stick** | <kbd>Look</kbd> |
+| **R** | <kbd>Fire</kbd> |
+| **L** | <kbd>Crouch</kbd> |
+| **X** | <kbd>Jump</kbd> |
+| **Y** / **D-pad Up** | <kbd>Reload</kbd> |
+| **A** | <kbd>Use / Scope</kbd> |
+| **B** | <kbd>Buy</kbd> |
+| **D-pad Down** | <kbd>Alt fire</kbd> |
+| **ZL** / **ZR** | <kbd>Previous / next weapon</kbd> |
 
 ---
 
