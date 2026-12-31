@@ -68,6 +68,9 @@
 
 ### Section II - Install the game
 
+> [!TIP]
+> Installed with the QR code? Skip to step 6.
+> 
 1. Download the latest `.cia` from [Releases](https://github.com/5chech/CS-3DS-Edition/releases/latest).
 2. Power off your console and put its SD card into your computer.
 3. Copy the `.cia` to the SD card.
