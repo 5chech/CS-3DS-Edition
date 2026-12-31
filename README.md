@@ -35,10 +35,21 @@
 
 ## Download
 
-| Direct download | Scan with your 3DS |
-| :---: | :---: |
-| <a href="https://github.com/5chech/CS-3DS-Edition/releases/latest"><img src="https://img.shields.io/badge/Download-CIA-2ea44f?style=for-the-badge" alt="Download CIA"></a> | *QR coming soon* |
-| Copy to your SD card and install with FBI | In FBI: **Remote Install** → **Scan QR Code** |
+<h3 align="left">Option 1: Download on a computer</h3>
+
+<p align="left">
+  <a href="https://github.com/5chech/CS-3DS-Edition/releases/latest"><img src="https://img.shields.io/badge/Download-CIA-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download CIA" height="40"></a>
+  <br>
+  <sub>Copy it to your SD card and install with FBI</sub>
+</p>
+
+<h3 align="left">Option 2: Scan with your 3DS</h3>
+
+<p align="left">
+  <img src="docs/images/qr-code.png" alt="QR code to install with FBI" width="160">
+  <br>
+  <sub>In FBI: <b>Remote Install</b> → <b>Scan QR Code</b></sub>
+</p>
 
 ---
 
