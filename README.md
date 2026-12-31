@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero_top.png" alt="Counter-Strike: CS 3DS Edition" width="30%">
+  <img src="docs/images/hero_top.png" alt="Counter-Strike: CS 3DS Edition" width="40%">
 </p>
 
 <p align="center">
