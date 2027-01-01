@@ -31,8 +31,6 @@
  
 ---
  
-<a id="download"></a>
- 
 ## Showcase
  
 <p align="center">
@@ -46,6 +44,8 @@
   <img src="docs/images/square-012.png" alt="CS 3DS Edition showcase 3" width="49%">
   <img src="docs/images/square-015.png" alt="CS 3DS Edition showcase 4" width="49%">
 </p>
+
+<a id="download"></a>
  
 ## Download
  
