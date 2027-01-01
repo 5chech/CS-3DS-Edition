@@ -17,9 +17,6 @@
 
 <br>
 
-> [!WARNING]
-> **This project is currently in testing.** If you're waiting for a finished, complete build, please check back in a week or two.
-
 ## About
 
 **CS 3DS Edition** brings Counter-Strike 1.6 to the New Nintendo 3DS. It runs on the console itself, with no streaming.
