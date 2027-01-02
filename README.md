@@ -58,7 +58,7 @@
 <h3 align="left">Option 2: Scan with your 3DS</h3>
  
 <p align="left">
-  <img src="docs/images/qr-code.png" alt="QR code to install with FBI" width="160">
+  <img src="docs/images/qr-code2.png" alt="QR code to install with FBI" width="250">
   <br>
   <sub>In FBI: <b>Remote Install</b> → <b>Scan QR Code</b></sub>
 </p>
