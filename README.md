@@ -38,11 +38,9 @@
 </p>
  
 <p align="center">
-  <img src="docs/images/square-008.png" alt="CS 3DS Edition showcase 1" width="49%">
-  <img src="docs/images/square-011.png" alt="CS 3DS Edition showcase 2" width="49%">
-  <br>
-  <img src="docs/images/square-012.png" alt="CS 3DS Edition showcase 3" width="49%">
-  <img src="docs/images/square-015.png" alt="CS 3DS Edition showcase 4" width="49%">
+  <img src="docs/images/square-008.png" alt="CS 3DS Edition showcase 1" width="33%">
+  <img src="docs/images/square-012.png" alt="CS 3DS Edition showcase 2" width="33%">
+  <img src="docs/images/square-015.png" alt="CS 3DS Edition showcase 3" width="33%">
 </p>
 
 <a id="download"></a>
